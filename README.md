@@ -1,137 +1,179 @@
-# AI Knowledge Hub
+# AI Knowledge Hub 🚀
 
-A production-oriented, multi-workspace RAG application for chatting with PDF, DOCX, TXT, Markdown, and CSV files. Answers are grounded in retrieved document chunks and include expandable page/section citations.
+A production-ready, multi-workspace **Retrieval-Augmented Generation (RAG)** web application designed for intelligent querying and chatting with **PDF**, **DOCX**, **TXT**, **Markdown**, and **CSV** documents. Every answer is grounded directly in retrieved excerpts and accompanied by expandable page and section citations.
 
-![Stack](https://img.shields.io/badge/React-TypeScript-0f766e) ![API](https://img.shields.io/badge/FastAPI-async-0f766e) ![Vector DB](https://img.shields.io/badge/PostgreSQL-pgvector-0f766e)
+![Stack](https://img.shields.io/badge/Frontend-React%2019%20%7C%20TypeScript%20%7C%20Vite%20%7C%20Tailwind-0f766e)
+![API](https://img.shields.io/badge/Backend-FastAPI%20Async%20%7C%20SQLAlchemy-0f766e)
+![Database](https://img.shields.io/badge/Database-PostgreSQL%20(pgvector)%20%2F%20SQLite-0f766e)
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20Docker%20Linux-0f766e)
 
-## What is included
+---
 
-- Private personal workspaces and shared organization workspaces
-- JWT authentication, owner/admin/member roles, and optional email-domain controls
-- Secure file validation and background indexing for PDF, DOCX, TXT, MD, and CSV
-- Structure-aware overlapping chunks with PDF page and DOCX section metadata
-- Hybrid retrieval: deterministic dense embeddings plus BM25-style lexical reranking
-- Document-scoped or full-workspace multi-document chat
-- Grounded prompt controls, low-temperature generation, refusal when evidence is absent, and numbered citations
-- Persistent conversations and messages with streamed SSE responses
-- Local zero-key mode, Ollama, OpenAI, Gemini, Groq, xAI, OpenRouter, and custom OpenAI-compatible APIs
-- Async SQLAlchemy, PostgreSQL with pgvector, Docker Compose, responsive React UI, and admin metrics
+## ⚡ Quick Start (2-Step Windows Setup)
 
-The zero-key default intentionally uses local feature-hashed embeddings and an extractive grounded answerer. This makes the complete workflow testable without sending documents to a third party. For higher-quality synthesized answers, configure Ollama or a hosted model.
+Getting started takes just two simple clicks:
 
-## Run with Docker
-
-Docker Desktop (or another running Docker engine) is required.
-
-### One-click Windows launcher
-
-Double-click `START_RAG_SYSTEM.bat` in the project folder. The smart launcher detects the computer automatically, opens Docker Desktop when available, selects Linux containers, builds all images, starts PostgreSQL/backend/frontend in dependency order, performs health checks, and opens the application in the default browser.
-
-The launcher prefers Docker whenever the `desktop-linux` engine is healthy. If portable local mode was previously running, it stops those processes automatically before starting the Linux containers so ports and data services do not conflict.
-
-If hardware virtualization is disabled, Docker is missing, or the Linux engine cannot start, the same launcher automatically switches to portable local mode. It downloads isolated Python and Node.js runtimes when required, installs dependencies, uses SQLite instead of PostgreSQL, starts the backend and frontend invisibly, verifies them, and opens the application. No global Python, Node.js, Docker, or BIOS change is required for this fallback. Internet access is needed only for dependencies that are not already cached.
-
-The launcher also detects occupied ports. It starts with web port `5173` and API port `8000`, finds nearby free ports when necessary, passes them through the complete stack, and prints/opens the actual URL. PostgreSQL remains private inside Docker and therefore does not conflict with an existing database on port `5432`.
-
-Optional commands:
-
+### Step 1: Install & Set Up Dependencies
+Double-click:
 ```bat
-START_RAG_SYSTEM.bat stop
-START_RAG_SYSTEM.bat logs
-START_RAG_SYSTEM.bat status
-START_RAG_SYSTEM.bat docker
-START_RAG_SYSTEM.bat local
+INSTALL_DEPENDENCIES.bat
+```
+> **What this single script does:**
+> - Automatically creates your `.env` configuration file from `.env.example`.
+> - Creates local storage directories (`backend/data/uploads` and `.runtime/logs`).
+> - Configures the Python runtime and virtual environment (`.venv`), installs all backend requirements (`FastAPI`, `SQLAlchemy`, `pgvector`, `uvicorn`, etc.), and verifies backend routes.
+> - Detects Node.js & npm, installs all frontend packages (`npm install`), and validates the React production build.
+> - **Smart updates**: Running this script again checks for changes and updates any missing or updated libraries automatically without re-downloading existing packages.
+
+### Step 2: Launch AI Knowledge Hub
+Double-click:
+```bat
+START_RAG_SYSTEM.bat
+```
+> **What the smart launcher does:**
+> - **Auto-detection**: If Docker Desktop is available and running, it launches the full stack with **PostgreSQL + pgvector**. If Docker is absent or stopped, it seamlessly starts in **Portable Local Mode** using **SQLite** with zero configuration.
+> - Performs health checks and automatically opens **http://localhost:5173** in your default web browser!
+
+---
+
+## ✨ Key Features
+
+- **Multi-Format Document Chat**: Upload and search across PDF (with page tracking), DOCX (with section tracking), TXT, Markdown, and CSV files.
+- **Accurate & Grounded Citations**: Answers cite exact document excerpts with clickable, expandable verification cards. If evidence is absent, the system safely refuses rather than hallucinating.
+- **Workspaces & Collaboration**: Private personal workspaces and shared organization workspaces with role-based access (Owner, Admin, Member).
+- **Universal Model Compatibility**:
+  - **Zero-Key Mode (Default)**: Fully offline local feature hashing and extractive grounded answering without sending data to any external service or needing an API key.
+  - **Local Ollama**: Auto-detects locally running Ollama models (e.g., `qwen2.5`, `llama3.2`, `mistral`).
+  - **Hosted Cloud Providers**: Connect directly in the UI to OpenAI, Google Gemini, Groq, xAI, OpenRouter, or any OpenAI-compatible custom API endpoint.
+- **Enterprise Storage & Portability**: Runs with high-performance PostgreSQL (pgvector) in Docker or zero-dependency SQLite locally.
+
+---
+
+## 📋 Windows Automation Scripts Reference
+
+We provide **two dedicated `.bat` scripts** in the project root to keep maintenance effortless:
+
+| Script | Purpose | Usage / Commands |
+|---|---|---|
+| **`INSTALL_DEPENDENCIES.bat`** | **One single script** to set up, install, or update all backend and frontend libraries. | Double-click or run: `INSTALL_DEPENDENCIES.bat`<br>• `INSTALL_DEPENDENCIES.bat update` (upgrade to latest versions)<br>• `INSTALL_DEPENDENCIES.bat force` (reinstall all cleanly)<br>• `INSTALL_DEPENDENCIES.bat validate` (quick health check) |
+| **`START_RAG_SYSTEM.bat`** | Launches the application stack, manages services, and tracks logs. | Double-click or run: `START_RAG_SYSTEM.bat`<br>• `START_RAG_SYSTEM.bat stop` (stop all services cleanly)<br>• `START_RAG_SYSTEM.bat status` (view active ports & status)<br>• `START_RAG_SYSTEM.bat logs` (stream live logs)<br>• `START_RAG_SYSTEM.bat docker` (force Docker Linux mode)<br>• `START_RAG_SYSTEM.bat local` (force local SQLite mode) |
+
+---
+
+## 🛠️ Manual Development (Optional)
+
+If you prefer running components manually from the terminal:
+
+### Backend Setup (Python 3.11+)
+
+```bash
+# From project root:
+cd backend
+
+# Create virtual environment (if not using INSTALL_DEPENDENCIES.bat)
+python -m venv .venv
+
+# Activate on Windows
+.venv\Scripts\activate
+# (or macOS/Linux: source .venv/bin/activate)
+
+# Install packages
+pip install -r requirements.txt
+
+# Start API server
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+> *Default local SQLite database will be created automatically at `backend/data/rag.db`.*
+
+### Frontend Setup (Node.js 18+)
+
+```bash
+# From project root:
+cd frontend
+
+# Install packages
+npm install
+
+# Start Vite development server
+npm run dev
 ```
 
-- No argument: automatically prefer Docker Linux mode and fall back to portable mode.
-- `docker`: require Docker mode and show an actionable error instead of falling back.
-- `local`: require portable SQLite mode, even when Docker is available.
-- `status`: show which services and ports are active.
-- `logs`: follow logs for the currently selected runtime.
-- `stop`: stop both modes while preserving uploaded documents and database data.
-
-### Manual Docker command
+### Docker Compose (Manual Launch)
 
 ```bash
 docker compose up --build
 ```
+- **Web App**: [http://localhost:5173](http://localhost:5173)
+- **API Documentation (Swagger)**: [http://localhost:8000/docs](http://localhost:8000/docs)
+- **API Health Check**: [http://localhost:8000/health](http://localhost:8000/health)
 
-Then open:
+---
 
-- App: http://localhost:5173
-- API docs: http://localhost:8000/docs
-- Health: http://localhost:8000/health
+## 🤖 AI Provider Configuration
 
-`.env.example` provides safe runnable defaults and is loaded automatically. To override it, copy it to `.env`, change `JWT_SECRET`, and configure the desired AI provider.
+AI Knowledge Hub is **local-first** and functional immediately upon launch:
+- **Default zero-key mode**: Uses local deterministic embeddings and an extractive answering pipeline.
+- **Ollama**: If Ollama is running on your machine, it is detected and configured automatically.
+- **In-App Management**: Click **AI model** in the Chat header to connect providers, enter encrypted API keys, and refresh available model catalogs directly inside the browser.
 
-## Run for local development
+You can also pre-configure providers via the `.env` file:
 
-Backend (Python 3.11+):
-
-```bash
-cd backend
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
-
-Without environment variables the backend uses SQLite at `backend/data/rag.db`, so PostgreSQL is not required for local UI development.
-
-Frontend (Node 20+):
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-## Configure an AI provider
-
-The application is local-first. It automatically selects an installed Ollama model when Ollama is reachable; otherwise it uses `Grounded Local (no key)`. Both options keep working without an external account.
-
-In **Chat**, open **AI model** to search models and browse every supported provider. Configured cloud providers are marked **API key configured**, and the selected model is highlighted as **Active**. Choose **Connect** on an unconfigured provider or **Manage** to edit connections. Models are discovered from connected accounts, including paginated results, and **Refresh models** updates the catalog. Credentials are encrypted at rest and never returned to the browser. Model selection is saved per user and stays synchronized between desktop and mobile layouts.
-
-Environment variables remain available for centrally managed deployments:
-
-| Provider | Required configuration | Example model |
+| Provider | Required `.env` Variables | Example Model |
 |---|---|---|
-| Built-in local | `LLM_PROVIDER=local` | `extractive-grounded-v1` |
-| Ollama | `LLM_PROVIDER=ollama`, `OLLAMA_BASE_URL` | `qwen2.5:7b` |
-| OpenAI | `LLM_PROVIDER=openai`, `OPENAI_API_KEY` | `gpt-4.1-mini` |
-| Gemini | `LLM_PROVIDER=gemini`, `GEMINI_API_KEY` | `gemini-2.5-flash` |
-| Groq | `LLM_PROVIDER=groq`, `GROQ_API_KEY` | a supported Groq model |
-| xAI | `LLM_PROVIDER=xai`, `XAI_API_KEY` | a supported Grok model |
-| OpenRouter | `LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY` | provider/model identifier |
-| Custom | `LLM_PROVIDER=custom`, `CUSTOM_BASE_URL`, `CUSTOM_API_KEY` | server model identifier |
+| **Built-in Local** | `LLM_PROVIDER=local` | `extractive-grounded-v1` |
+| **Ollama** | `LLM_PROVIDER=ollama`, `OLLAMA_BASE_URL=http://localhost:11434` | `qwen2.5:7b`, `llama3.2:3b` |
+| **OpenAI** | `LLM_PROVIDER=openai`, `OPENAI_API_KEY=sk-...` | `gpt-4.1-mini`, `gpt-4o` |
+| **Google Gemini** | `LLM_PROVIDER=gemini`, `GEMINI_API_KEY=AIza...` | `gemini-2.5-flash`, `gemini-1.5-pro` |
+| **Groq** | `LLM_PROVIDER=groq`, `GROQ_API_KEY=gsk_...` | `llama-3.3-70b-versatile` |
+| **xAI** | `LLM_PROVIDER=xai`, `XAI_API_KEY=xai-...` | `grok-2` |
+| **OpenRouter** | `LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY=sk-or-...` | `anthropic/claude-3.5-sonnet` |
+| **Custom OpenAI API** | `LLM_PROVIDER=custom`, `CUSTOM_BASE_URL=...`, `CUSTOM_API_KEY=...` | Any model ID |
 
-Embeddings can be independently configured with `EMBEDDING_PROVIDER` and `EMBEDDING_MODEL`. Supported embedding paths are `local`, `ollama`, `openai`, `openrouter`, and `custom`. If changing embedding models after files have already been indexed, retry/re-index those documents so query and stored vector dimensions match.
+---
 
-## Retrieval flow
+## 🔄 Retrieval & RAG Pipeline
 
 ```text
-upload → parse by format → structure-aware chunks → embeddings → pgvector/JSON storage
-query  → dense similarity + lexical BM25 → weighted rerank → grounded prompt → answer + citations
+Document Upload
+      │
+      ▼
+Format-Specific Parsing (PDF / DOCX / TXT / MD / CSV)
+      │
+      ▼
+Structure-Aware Chunking (Preserving page and section boundaries)
+      │
+      ▼
+Embedding Generation + Storage (pgvector in Docker / JSON vectors in SQLite)
+      │
+      ▼
+Query Ingestion ──► Hybrid Search (Dense Similarity + Lexical BM25 Ranking)
+      │
+      ▼
+Context Reranking ──► Grounded System Prompt ──► Answer Generation + Exact Citations
 ```
 
-The local embedding vector is 384-dimensional and is stored in a native pgvector column under the default Docker configuration. External embedding dimensions are stored as PostgreSQL JSON for provider portability; retrieval remains provider-agnostic.
+---
 
-## Security and production notes
+## 🧪 Testing & Verification
 
-- Replace `JWT_SECRET` before exposing the service.
-- Put the API behind TLS and use managed secret storage in production.
-- Organization auto-membership uses the configured email domain. Add email verification/SSO before relying on this for public self-registration.
-- Uploaded source files live in a named Docker volume; database records and vector indexes live in the PostgreSQL volume.
-- Conversations are private to their creator. Documents are shared within their authorized workspace and chats may be scoped to selected document IDs.
-- `create_all` is suitable for this greenfield version. Introduce Alembic migrations before evolving a production database schema.
-
-## Verification
+To verify that all components in your environment are compiling and passing tests:
 
 ```bash
+# 1. Validate frontend TypeScript compilation & bundling:
 cd frontend && npm run build
+
+# 2. Run backend test suite:
 cd backend && pytest -q
+
+# 3. Validate Docker configuration:
 docker compose config
 ```
 
-The core tests cover metadata-preserving chunking, repeatable local embeddings, related-text ranking, citation output, and safe refusal without evidence.
+---
+
+## 🛡️ Security & Production Notes
+
+- Replace `JWT_SECRET` in `.env` with a strong cryptographic secret before exposing the system.
+- Uploaded files are isolated within workspace access boundaries.
+- User conversations and documents remain strictly scoped to authorized workspace members.
+- Database records and vector embeddings persist across restarts in Docker volumes or local SQLite files.
