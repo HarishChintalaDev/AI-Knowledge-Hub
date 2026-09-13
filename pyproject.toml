@@ -1,0 +1,7 @@
+[tool.pyrefly]
+python-interpreter-path = ".venv/Scripts/python.exe"
+search-path = ["backend", "backend/app", "."]
+site-package-path = [".venv/Lib/site-packages", ".runtime/python-packages"]
+
+[tool.pyrefly.errors]
+missing-import = false

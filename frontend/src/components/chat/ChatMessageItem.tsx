@@ -1,0 +1,267 @@
+import { useState, useRef, useEffect, useMemo } from 'react'
+import { Check, ChevronDown, Copy, FileText, LoaderCircle, Pencil, RotateCcw, Sparkles } from 'lucide-react'
+import MarkdownMessage from '../MarkdownMessage'
+import type { Citation, Message } from '../../types'
+import { cn } from '../../lib/utils'
+
+export interface ChatMessageItemProps {
+  message: Message
+  streaming: boolean
+  busy: boolean
+  onUseDraft: (content: string) => void
+  onAskAgain: (message: Message) => void
+  onOpenSourceExcerpt?: (citationIndex: number) => void
+}
+
+export default function ChatMessageItem({
+  message,
+  streaming,
+  busy,
+  onUseDraft,
+  onAskAgain,
+  onOpenSourceExcerpt,
+}: ChatMessageItemProps) {
+  const [expandedDoc, setExpandedDoc] = useState<string | null>(null)
+  const [highlightedCitation, setHighlightedCitation] = useState<number | null>(null)
+  const [copied, setCopied] = useState(false)
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  useEffect(() => {
+    return () => clearTimeout(copyTimer.current)
+  }, [])
+
+  const sources = useMemo(() => {
+    const groups = new Map<string, { key: string; name: string; citations: Citation[] }>()
+    for (const citation of message.citations || []) {
+      const key = citation.document_id || citation.document_name
+      const group = groups.get(key) || { key, name: citation.document_name || 'Document', citations: [] }
+      if (!group.citations.some((item) => item.index === citation.index)) {
+        group.citations.push(citation)
+      }
+      groups.set(key, group)
+    }
+    return Array.from(groups.values())
+  }, [message.citations])
+
+  const handleCopy = async () => {
+    clearTimeout(copyTimer.current)
+    try {
+      await navigator.clipboard.writeText(message.content)
+      setCopied(true)
+      copyTimer.current = setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  const handleCitationClick = (index: number) => {
+    const source = sources.find((item) => item.citations.some((c) => c.index === index))
+    if (source) {
+      setExpandedDoc(source.key)
+      setHighlightedCitation(index)
+    }
+    onOpenSourceExcerpt?.(index)
+  }
+
+  useEffect(() => {
+    if (highlightedCitation == null) return
+    const excerptEl = document.getElementById(`citation-${message.id}-${highlightedCitation}`)
+    excerptEl?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    excerptEl?.focus({ preventScroll: true })
+  }, [expandedDoc, highlightedCitation, message.id])
+
+  const actionButtonClass =
+    'inline-flex h-7 items-center gap-1.5 rounded-lg px-2 text-[11px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+
+  // User message rendering
+  if (message.role === 'user') {
+    return (
+      <article aria-label="Your query" className="flex flex-col items-end animate-in fade-in duration-150">
+        <div className="max-w-[92%] sm:max-w-[80%] rounded-2xl rounded-tr-sm bg-emerald-600 px-4 py-3 text-xs sm:text-sm leading-relaxed text-white shadow-sm dark:bg-emerald-700">
+          <p className="whitespace-pre-wrap break-words">{message.content}</p>
+        </div>
+
+        <div className="mt-1 flex items-center gap-1">
+          <button
+            type="button"
+            onClick={handleCopy}
+            className={actionButtonClass}
+            aria-label="Copy query text"
+          >
+            {copied ? <Check size={13} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onUseDraft(message.content)}
+            disabled={busy}
+            className={actionButtonClass}
+            title="Load this query into the message input"
+          >
+            <Pencil size={13} aria-hidden="true" />
+            <span>Use as draft</span>
+          </button>
+        </div>
+      </article>
+    )
+  }
+
+  // Assistant message rendering
+  return (
+    <article
+      aria-label="Document answer"
+      aria-busy={streaming}
+      className="flex min-w-0 items-start gap-3 animate-in fade-in duration-150"
+    >
+      <div className="mt-0.5 hidden h-8 w-8 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 sm:grid border border-emerald-100 dark:border-emerald-900/40">
+        <Sparkles size={16} aria-hidden="true" />
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <div className="mb-1.5 flex items-center gap-2">
+          <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+            Knowledge Assistant
+          </span>
+          {message.model && (
+            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+              {message.model}
+            </span>
+          )}
+        </div>
+
+        {streaming && !message.content ? (
+          <div role="status" className="flex items-center gap-2 py-3 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            <LoaderCircle size={15} className="animate-spin text-emerald-600" aria-hidden="true" />
+            Retrieving documents and drafting answer...
+          </div>
+        ) : (
+          <div className="prose-container rounded-2xl border border-slate-200/70 bg-white/70 p-4 shadow-sm dark:border-slate-800/80 dark:bg-[#161b22]/70">
+            <MarkdownMessage
+              content={message.content}
+              streaming={streaming}
+              citations={message.citations}
+              onCitationClick={handleCitationClick}
+            />
+          </div>
+        )}
+
+        {!streaming && !message.content && (
+          <p className="text-xs text-slate-400 dark:text-slate-500">
+            No response could be generated. Try asking with a different phrasing.
+          </p>
+        )}
+
+        {/* Source Citations Section */}
+        {sources.length > 0 && (
+          <div className="mt-4">
+            <h4 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Verified Sources ({sources.length})
+            </h4>
+
+            <div className="space-y-1.5">
+              {sources.map((source) => {
+                const isExpanded = expandedDoc === source.key
+                const sourceContainerId = `source-${message.id}-${source.key}`
+
+                return (
+                  <div
+                    key={source.key}
+                    className="overflow-hidden rounded-xl border border-slate-200/90 bg-white dark:border-slate-800 dark:bg-[#161b22]"
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={isExpanded}
+                      aria-controls={sourceContainerId}
+                      onClick={() => setExpandedDoc(isExpanded ? null : source.key)}
+                      className="flex h-10 w-full items-center justify-between gap-2 px-3 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileText size={14} className="shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                        <span className="truncate text-xs font-medium text-slate-800 dark:text-slate-200">
+                          {source.name}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                          {source.citations.length} {source.citations.length === 1 ? 'excerpt' : 'excerpts'}
+                        </span>
+                        <ChevronDown
+                          size={13}
+                          className={cn('text-slate-400 transition-transform', isExpanded && 'rotate-180')}
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </button>
+
+                    {isExpanded && (
+                      <div
+                        id={sourceContainerId}
+                        className="space-y-2 border-t border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800/80 dark:bg-[#0d1117]"
+                      >
+                        {source.citations.map((citation) => (
+                          <div
+                            key={citation.index}
+                            id={`citation-${message.id}-${citation.index}`}
+                            tabIndex={-1}
+                            className={cn(
+                              'rounded-lg border p-2.5 transition-colors',
+                              highlightedCitation === citation.index
+                                ? 'border-emerald-500 bg-emerald-50/50 dark:border-emerald-500/50 dark:bg-emerald-950/20'
+                                : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-[#161b22]'
+                            )}
+                          >
+                            <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                              <span className="rounded bg-emerald-100 px-1 py-0.5 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                [{citation.index}]
+                              </span>
+                              <span>
+                                {citation.page != null ? `Page ${citation.page}` : citation.section || 'Excerpt'}
+                              </span>
+                            </p>
+                            <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                              "{citation.excerpt}"
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Action Toolbar */}
+        {!streaming && (
+          <div className="mt-2.5 flex items-center gap-1">
+            {message.content && (
+              <button
+                type="button"
+                onClick={handleCopy}
+                className={actionButtonClass}
+                aria-label="Copy assistant answer"
+              >
+                {copied ? <Check size={13} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                <span>{copied ? 'Copied' : 'Copy answer'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => onAskAgain(message)}
+              disabled={busy}
+              className={actionButtonClass}
+              title="Resend this prompt"
+            >
+              <RotateCcw size={13} aria-hidden="true" />
+              <span>Ask again</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </article>
+  )
+}

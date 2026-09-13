@@ -1,0 +1,14 @@
+# Pyrefly Configuration
+python-interpreter-path = ".venv/Scripts/python.exe"
+search-path = [
+    "backend",
+    "backend/app",
+    "."
+]
+site-package-path = [
+    ".venv/Lib/site-packages",
+    ".runtime/python-packages"
+]
+
+[errors]
+missing-import = false

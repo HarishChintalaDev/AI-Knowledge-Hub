@@ -1,0 +1,47 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: rag
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: rag
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag -d rag"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    # PostgreSQL stays on Docker's private network, avoiding host port conflicts.
+
+  backend:
+    build: ./backend
+    env_file:
+      - path: .env.example
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+asyncpg://rag:rag@db:5432/rag
+      UPLOAD_DIR: /app/data/uploads
+      FRONTEND_ORIGIN: http://localhost:${RAG_WEB_PORT:-5173}
+    volumes:
+      - uploads:/app/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${RAG_API_PORT:-8000}:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:${RAG_API_PORT:-8000}/api
+    depends_on:
+      - backend
+    ports:
+      - "${RAG_WEB_PORT:-5173}:80"
+
+volumes:
+  postgres_data:
+  uploads:
