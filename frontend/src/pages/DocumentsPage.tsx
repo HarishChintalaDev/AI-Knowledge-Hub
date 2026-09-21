@@ -1,10 +1,12 @@
 import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
+  Archive,
   CheckCircle2,
   Clock3,
   File,
   FileText,
+  Folder,
   LoaderCircle,
   Plus,
   RefreshCw,
@@ -21,6 +23,71 @@ import Card from '../components/ui/Card'
 import { formatBytes, formatDate } from '../lib/utils'
 import type { DocumentItem, Workspace } from '../types'
 
+const SUPPORTED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.md', '.csv', '.zip']
+
+function isSupportedFile(name: string): boolean {
+  const lower = name.toLowerCase()
+  if (lower.startsWith('.') || lower.startsWith('~$') || lower === 'thumbs.db') return false
+  return SUPPORTED_EXTENSIONS.some((ext) => lower.endsWith(ext))
+}
+
+async function extractFilesFromDataTransfer(dataTransfer: DataTransfer): Promise<File[]> {
+  const items = Array.from(dataTransfer.items || [])
+  const results: File[] = []
+
+  const readEntry = async (entry: any): Promise<void> => {
+    if (entry.isFile) {
+      await new Promise<void>((resolve) => {
+        entry.file(
+          (f: File) => {
+            if (isSupportedFile(f.name)) results.push(f)
+            resolve()
+          },
+          () => resolve()
+        )
+      })
+    } else if (entry.isDirectory) {
+      if (entry.name.startsWith('.') || entry.name === 'node_modules') return
+      const reader = entry.createReader()
+      const readBatch = async (): Promise<void> => {
+        const batch: any[] = await new Promise((resolve) => {
+          reader.readEntries(
+            (entries: any[]) => resolve(entries || []),
+            () => resolve([])
+          )
+        })
+        if (batch.length > 0) {
+          for (const child of batch) {
+            await readEntry(child)
+          }
+          await readBatch()
+        }
+      }
+      await readBatch()
+    }
+  }
+
+  if (items.length && typeof items[0].webkitGetAsEntry === 'function') {
+    for (const item of items) {
+      const entry = item.webkitGetAsEntry()
+      if (entry) await readEntry(entry)
+    }
+  } else if (dataTransfer.files?.length) {
+    for (let i = 0; i < dataTransfer.files.length; i++) {
+      const file = dataTransfer.files[i]
+      if (isSupportedFile(file.name)) results.push(file)
+    }
+  }
+  return results
+}
+
+interface UploadStats {
+  total: number
+  completed: number
+  failed: number
+  currentFile: string
+}
+
 export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
   const [documents, setDocuments] = useState<DocumentItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -29,9 +96,11 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
   const [dragging, setDragging] = useState(false)
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
+  const [uploadStats, setUploadStats] = useState<UploadStats | null>(null)
   const [docToDelete, setDocToDelete] = useState<DocumentItem | null>(null)
   const [deletingDoc, setDeletingDoc] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const folderInputRef = useRef<HTMLInputElement>(null)
 
   const load = async () => {
     try {
@@ -56,21 +125,67 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
   }, [documents]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const upload = async (files: FileList | File[]) => {
-    const selected = Array.from(files)
-    if (!selected.length) return
+    const selected = Array.from(files).filter((f) => isSupportedFile(f.name))
+    if (!selected.length) {
+      setError('No supported files (.pdf, .docx, .txt, .md, .csv, .zip) found.')
+      return
+    }
+
     setUploading(true)
     setError('')
 
-    try {
-      for (const file of selected) {
-        await api.upload(workspace.id, file)
+    let completedCount = 0
+    let failedCount = 0
+    const total = selected.length
+
+    setUploadStats({
+      total,
+      completed: 0,
+      failed: 0,
+      currentFile: selected[0]?.name || '',
+    })
+
+    const CONCURRENCY = 3
+    let cursor = 0
+
+    const worker = async () => {
+      while (cursor < selected.length) {
+        const idx = cursor++
+        const file = selected[idx]
+        setUploadStats((prev) => (prev ? { ...prev, currentFile: file.name } : null))
+        try {
+          if (file.name.toLowerCase().endsWith('.zip')) {
+            await api.uploadZip(workspace.id, file)
+          } else {
+            await api.upload(workspace.id, file)
+          }
+          completedCount++
+        } catch {
+          failedCount++
+        }
+        setUploadStats((prev) =>
+          prev ? { ...prev, completed: completedCount, failed: failedCount } : null
+        )
       }
+    }
+
+    try {
+      const workers = Array.from(
+        { length: Math.min(CONCURRENCY, selected.length) },
+        () => worker()
+      )
+      await Promise.all(workers)
       await load()
-      setModal(false)
+      if (failedCount > 0) {
+        setError(`Uploaded ${completedCount} file(s). ${failedCount} file(s) failed or exceeded size limits.`)
+      } else {
+        setModal(false)
+      }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Upload failed.')
+      setError(reason instanceof Error ? reason.message : 'Upload batch failed.')
     } finally {
       setUploading(false)
+      setUploadStats(null)
     }
   }
 
@@ -321,7 +436,7 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
       <Modal
         isOpen={modal}
         title="Upload knowledge documents"
-        description="Supported formats: PDF, DOCX, TXT, MD, CSV (up to 25 MB per file). Files are securely parsed, chunked, and embedded."
+        description="Supported formats: PDF, DOCX, TXT, MD, CSV, or ZIP folder archive (up to 25 MB per file). Folders and archives are automatically extracted and indexed."
         onClose={() => { if (!uploading) setModal(false) }}
         busy={uploading}
         size="md"
@@ -332,52 +447,144 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
             setDragging(true)
           }}
           onDragLeave={() => setDragging(false)}
-          onDrop={(e: DragEvent) => {
+          onDrop={async (e: DragEvent) => {
             e.preventDefault()
             setDragging(false)
-            if (e.dataTransfer.files.length) {
-              void upload(e.dataTransfer.files)
+            if (uploading) return
+            const files = await extractFilesFromDataTransfer(e.dataTransfer)
+            if (files.length) {
+              void upload(files)
+            } else {
+              setError('No supported files (.pdf, .docx, .txt, .md, .csv, .zip) found in dropped item.')
             }
           }}
-          className={`flex min-h-[220px] flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center transition-all ${
+          className={`flex min-h-[240px] flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center transition-all ${
             dragging
               ? 'border-emerald-500 bg-emerald-50/60 dark:border-emerald-500 dark:bg-emerald-950/30'
               : 'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-900/30'
           }`}
         >
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400">
-            <UploadCloud size={24} aria-hidden="true" />
-          </div>
+          {uploading && uploadStats ? (
+            <div className="w-full max-w-sm space-y-4 py-2 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/70 dark:text-emerald-400">
+                <LoaderCircle size={28} className="animate-spin" aria-hidden="true" />
+              </div>
 
-          <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-200">
-            Drag and drop your files here, or browse
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Multiple files can be uploaded simultaneously
-          </p>
+              <div>
+                <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                  Uploading and Queueing Documents
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  {uploadStats.completed + uploadStats.failed} of {uploadStats.total} files processed
+                </p>
+              </div>
 
-          <input
-            ref={inputRef}
-            type="file"
-            multiple
-            accept=".pdf,.docx,.txt,.md,.csv"
-            className="hidden"
-            onChange={(e: ChangeEvent<HTMLInputElement>) => {
-              if (e.target.files) void upload(e.target.files)
-            }}
-          />
+              {/* Progress bar */}
+              <div className="space-y-1.5 text-left">
+                <div className="flex justify-between text-xs font-medium text-slate-600 dark:text-slate-300">
+                  <span>Progress</span>
+                  <span>{Math.round(((uploadStats.completed + uploadStats.failed) / uploadStats.total) * 100)}%</span>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-300"
+                    style={{
+                      width: `${Math.round(((uploadStats.completed + uploadStats.failed) / uploadStats.total) * 100)}%`,
+                    }}
+                  />
+                </div>
+              </div>
 
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="mt-4"
-            disabled={uploading}
-            isLoading={uploading}
-            onClick={() => inputRef.current?.click()}
-          >
-            {uploading ? 'Uploading and indexing...' : 'Choose files from device'}
-          </Button>
+              {uploadStats.currentFile && (
+                <div className="flex items-center justify-center gap-1.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                  <FileText size={12} className="shrink-0" />
+                  <span className="truncate max-w-[260px] font-mono text-[11px]">{uploadStats.currentFile}</span>
+                </div>
+              )}
+
+              {uploadStats.failed > 0 && (
+                <div className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
+                  <AlertCircle size={12} />
+                  <span>{uploadStats.failed} file(s) failed</span>
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400">
+                <UploadCloud size={26} aria-hidden="true" />
+              </div>
+
+              <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-200">
+                Drag and drop files or entire folders here
+              </p>
+              <p className="mt-1 max-w-xs text-xs text-slate-500 dark:text-slate-400">
+                Nested subfolders are automatically scanned. You can also upload a compressed .ZIP archive.
+              </p>
+
+              {/* Supported formats chips */}
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">PDF</span>
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">DOCX</span>
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">TXT</span>
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">MD</span>
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">CSV</span>
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">ZIP</span>
+              </div>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept=".pdf,.docx,.txt,.md,.csv,.zip"
+                className="hidden"
+                onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                  if (e.target.files?.length) {
+                    void upload(e.target.files)
+                    e.target.value = ''
+                  }
+                }}
+              />
+
+              <input
+                ref={folderInputRef}
+                type="file"
+                multiple
+                className="hidden"
+                {...({ webkitdirectory: '', directory: '' } as Record<string, unknown>)}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                  if (e.target.files?.length) {
+                    void upload(e.target.files)
+                    e.target.value = ''
+                  }
+                }}
+              />
+
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <FileText size={15} className="mr-1.5" />
+                  Choose Files
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={uploading}
+                  onClick={() => folderInputRef.current?.click()}
+                >
+                  <Folder size={15} className="mr-1.5" />
+                  Choose Folder
+                </Button>
+              </div>
+            </>
+          )}
         </div>
       </Modal>
 

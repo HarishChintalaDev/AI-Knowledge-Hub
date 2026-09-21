@@ -67,6 +67,7 @@ export const api = {
   addMember: (workspaceId: string, email: string, role: string) => request<Member>(`/workspaces/${workspaceId}/members`, { method: 'POST', body: JSON.stringify({ email, role }) }),
   documents: (workspaceId: string) => request<DocumentItem[]>(`/documents?workspace_id=${encodeURIComponent(workspaceId)}`),
   upload: (workspaceId: string, file: File) => { const data = new FormData(); data.append('workspace_id', workspaceId); data.append('file', file); return request<DocumentItem>('/documents', { method: 'POST', body: data }) },
+  uploadZip: (workspaceId: string, file: File) => { const data = new FormData(); data.append('workspace_id', workspaceId); data.append('file', file); return request<DocumentItem[]>('/documents/zip', { method: 'POST', body: data }) },
   retryDocument: (id: string) => request<DocumentItem>(`/documents/${id}/retry`, { method: 'POST' }),
   deleteDocument: (id: string) => request<void>(`/documents/${id}`, { method: 'DELETE' }),
   conversations: (workspaceId: string) => request<Conversation[]>(`/conversations?workspace_id=${encodeURIComponent(workspaceId)}`),
