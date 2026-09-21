@@ -73,6 +73,7 @@ export const api = {
   conversations: (workspaceId: string) => request<Conversation[]>(`/conversations?workspace_id=${encodeURIComponent(workspaceId)}`),
   conversation: (id: string) => request<Conversation>(`/conversations/${id}`),
   createConversation: (workspaceId: string, document_ids: string[] = []) => request<Conversation>('/conversations', { method: 'POST', body: JSON.stringify({ workspace_id: workspaceId, title: 'New chat', document_ids }) }),
+  updateConversationScope: (id: string, document_ids: string[]) => request<Conversation>(`/conversations/${id}`, { method: 'PATCH', body: JSON.stringify({ document_ids }) }),
   deleteConversation: (id: string) => request<void>(`/conversations/${id}`, { method: 'DELETE' }),
   deleteAllConversations: (workspaceId: string) => request<void>(`/conversations?workspace_id=${encodeURIComponent(workspaceId)}`, { method: 'DELETE' }),
   stats: (workspaceId: string) => request<Stats>(`/admin/${workspaceId}/stats`),
@@ -86,7 +87,7 @@ export const api = {
 export async function streamMessage(
   conversationId: string,
   content: string,
-  onEvent: (event: { type: 'metadata' | 'delta' | 'model' | 'done'; content?: string; message_id?: string; citations?: unknown[]; model?: string; fallback?: boolean }) => void,
+  onEvent: (event: { type: 'metadata' | 'delta' | 'model' | 'citations' | 'done'; content?: string; message_id?: string; citations?: unknown[]; model?: string; fallback?: boolean }) => void,
 ): Promise<void> {
   const response = await fetchResponse(`${API_URL}/conversations/${conversationId}/messages`, {
     method: 'POST',

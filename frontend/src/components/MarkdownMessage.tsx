@@ -27,15 +27,19 @@ function MarkdownMessageComponent({
     if (!content) return ''
 
     // 1. Normalize model citation artifacts before markdown parsing
-    // Handles 【1†L1-L4】, 【1†source】, [1|L1-L4], [1]
+    // Handles 【1†L1-L4】, 【1†source】, [1|L1-L4], [1] and deduplicates [1] [1]
     const text = content
       .replace(/【(\d+)[^】]*】/g, '[$1]')
       .replace(/\[(\d+)\|[^\]]*\]/g, '[$1]')
+      .replace(/\[(\d+)\](?:\s*,\s*|\s+)\[\1\]/g, '[$1]')
 
     // 2. Parse Markdown to HTML
     let rawHtml = marked.parse(text) as string
 
-    // 3. Transform [1], [2] citations into clear, informative badges: [Pg 1], [Pg 2]
+    // 3. Transform [1], [2] citations into clear, informative badges
+    const distinctDocs = new Set((citations || []).map((c) => c.document_id || c.document_name).filter(Boolean))
+    const hasMultipleDocs = distinctDocs.size > 1
+
     rawHtml = rawHtml.replace(/\[(\d+)\]/g, (_match, digits) => {
       const idx = parseInt(digits, 10)
       const cit = citations?.find((c) => c.index === idx)
@@ -43,20 +47,31 @@ function MarkdownMessageComponent({
       let title = `Citation #${idx}`
 
       if (cit) {
+        const docShort = cit.document_name ? cit.document_name.replace(/\.[^.]+$/, '') : ''
+        const shortName = docShort.length > 14 ? `${docShort.slice(0, 12)}…` : docShort
+        const prefix = hasMultipleDocs && shortName ? `${shortName} · ` : ''
+
         if (cit.page != null) {
-          label = `Pg ${cit.page}`
-          title = `${cit.document_name || 'Document'} · Page ${cit.page} (Source #${idx})`
+          label = `${prefix}Pg ${cit.page}`
+          title = `${cit.document_name || 'Document'} · Page ${cit.page} (Verified Source #${idx})`
         } else if (cit.section) {
-          label = cit.section.length > 9 ? `§ ${cit.section.slice(0, 9)}…` : `§ ${cit.section}`
-          title = `${cit.document_name || 'Document'} · ${cit.section} (Source #${idx})`
+          const sec = cit.section.length > 8 ? `${cit.section.slice(0, 8)}…` : cit.section
+          label = `${prefix}§ ${sec}`
+          title = `${cit.document_name || 'Document'} · ${cit.section} (Verified Source #${idx})`
         } else {
-          label = `Src ${idx}`
-          title = `${cit.document_name || 'Document'} (Source #${idx})`
+          label = `${prefix}Src ${idx}`
+          title = `${cit.document_name || 'Document'} (Verified Source #${idx})`
         }
       }
 
       return `<button type="button" class="inline-citation-badge" data-citation="${idx}" title="${title}"><span class="citation-icon">📄</span><span class="citation-text">${label}</span></button>`
     })
+
+    // Deduplicate adjacent identical citation badges (e.g. multiple consecutive badges for the same source/page)
+    rawHtml = rawHtml.replace(
+      /(<button type="button" class="inline-citation-badge"[^>]*>[\s\S]*?<\/button>)(?:\s*,?\s*\1)+/g,
+      '$1'
+    )
 
     // 4. Wrap code blocks with ChatGPT-style header with language & copy button
     rawHtml = rawHtml.replace(

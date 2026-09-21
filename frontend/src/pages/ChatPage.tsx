@@ -153,12 +153,16 @@ export default function ChatPage({
   const canSend = !blocked && !documentError && (!currentConversationId || Boolean(current))
   const sending = Boolean(current && sendingId === current.id)
 
-  const isSpecificScope = Boolean(current?.document_ids && current.document_ids.length > 0)
+  const isSpecificScope = Boolean(
+    current?.document_ids &&
+    current.document_ids.length > 0 &&
+    current.document_ids.length < readyDocuments.length
+  )
   const scopeLabel = isSpecificScope
     ? `${current?.document_ids?.length} selected file${current?.document_ids?.length === 1 ? '' : 's'}`
     : readyDocuments.length > 0
-    ? `All workspace documents (${readyDocuments.length})`
-    : 'Workspace scope (general inquiry)'
+    ? `All files (${readyDocuments.length})`
+    : 'All files'
 
   const refreshHistory = async () => {
     try {
@@ -170,28 +174,40 @@ export default function ChatPage({
     }
   }
 
-  const handleCreateScopedChat = async () => {
+  const handleApplyScope = async () => {
     if (busy.current || !readyDocuments.length) return
     busy.current = true
     setCreating(true)
     setScopeError('')
 
+    // If all ready documents are selected or none are selected, scope to all files ([])
+    const docsToScope =
+      selectedDocs.length === readyDocuments.length ? [] : selectedDocs
+
     try {
-      const conversation = {
-        ...(await api.createConversation(workspace.id, selectedDocs)),
-        messages: [],
+      if (current) {
+        const updated = await api.updateConversationScope(current.id, docsToScope)
+        if (!mounted.current) return
+        setCurrent((prev) => (prev ? { ...prev, document_ids: updated.document_ids } : null))
+        setNewOpen(false)
+        await refreshHistory()
+      } else {
+        const conversation = {
+          ...(await api.createConversation(workspace.id, docsToScope)),
+          messages: [],
+        }
+        if (!mounted.current) return
+        localConversation.current = conversation
+        setCurrent(conversation)
+        onSelectConversation(conversation.id)
+        setNewOpen(false)
+        setSelectedDocs([])
+        setInput('')
+        await refreshHistory()
       }
-      if (!mounted.current) return
-      localConversation.current = conversation
-      setCurrent(conversation)
-      onSelectConversation(conversation.id)
-      setNewOpen(false)
-      setSelectedDocs([])
-      setInput('')
-      await refreshHistory()
     } catch (reason) {
       if (mounted.current) {
-        setScopeError(reason instanceof Error ? reason.message : 'Unable to create conversation.')
+        setScopeError(reason instanceof Error ? reason.message : 'Unable to update document scope.')
       }
     } finally {
       busy.current = false
@@ -268,6 +284,8 @@ export default function ChatPage({
           assistantMessage.model = event.model || assistantMessage.model
         } else if (event.type === 'model') {
           assistantMessage.model = event.model || assistantMessage.model
+        } else if (event.type === 'citations') {
+          assistantMessage.citations = (event.citations || []) as Citation[]
         } else if (event.type === 'delta') {
           assistantMessage.content += event.content || ''
         }
@@ -523,6 +541,15 @@ export default function ChatPage({
               activeModelName={provider?.model}
               onOpenScopeModal={() => {
                 setScopeError('')
+                if (
+                  current?.document_ids &&
+                  current.document_ids.length > 0 &&
+                  current.document_ids.length < readyDocuments.length
+                ) {
+                  setSelectedDocs(current.document_ids)
+                } else {
+                  setSelectedDocs(readyDocuments.map((d) => d.id))
+                }
                 setNewOpen(true)
               }}
               placeholder={
@@ -534,8 +561,6 @@ export default function ChatPage({
           </div>
         </div>
       </div>
-
-
 
       {/* Mobile Right Context Drawer */}
       {mobileContextOpen && (
@@ -565,6 +590,7 @@ export default function ChatPage({
         documents={documents}
         selectedDocIds={selectedDocs}
         isCreating={creating}
+        confirmLabel={current ? 'Update scope' : 'Start conversation'}
         error={scopeError}
         onClose={() => setNewOpen(false)}
         onToggleDoc={(id) => {
@@ -574,7 +600,7 @@ export default function ChatPage({
         }
         onSelectAll={() => setSelectedDocs(readyDocuments.map((d) => d.id))}
         onClearAll={() => setSelectedDocs([])}
-        onConfirm={() => void handleCreateScopedChat()}
+        onConfirm={() => void handleApplyScope()}
       />
     </div>
   )

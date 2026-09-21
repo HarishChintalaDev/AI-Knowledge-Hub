@@ -19,7 +19,7 @@ try:
     from ..auth import get_current_user, require_membership
     from ..database import SessionLocal, get_db
     from ..models import Conversation, Document, Message, User
-    from ..schemas import ChatRequest, ConversationCreate, ConversationDetail, ConversationOut
+    from ..schemas import ChatRequest, ConversationCreate, ConversationDetail, ConversationOut, ConversationUpdate
     from ..services.llm import normalize_citations, stream_answer
     from ..services.model_providers import ModelRuntime, resolve_runtime
     from ..services.retrieval import retrieve
@@ -100,6 +100,32 @@ async def get_conversation(
     conversation_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ) -> Conversation:
     return await _owned_conversation(db, conversation_id, user.id)
+
+
+@router.patch("/{conversation_id}", response_model=ConversationDetail)
+async def update_conversation_scope(
+    conversation_id: str,
+    payload: ConversationUpdate,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Conversation:
+    conversation = await _owned_conversation(db, conversation_id, user.id)
+    if payload.document_ids:
+        count = len(
+            (
+                await db.scalars(
+                    select(Document.id).where(
+                        Document.workspace_id == conversation.workspace_id, Document.id.in_(payload.document_ids)
+                    )
+                )
+            ).all()
+        )
+        if count != len(set(payload.document_ids)):
+            raise HTTPException(status_code=400, detail="One or more selected documents are unavailable")
+    conversation.document_ids = list(dict.fromkeys(payload.document_ids or []))
+    await db.commit()
+    await db.refresh(conversation)
+    return conversation
 
 
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT)
@@ -197,10 +223,28 @@ async def send_message(
             finally:
                 stored_message = await stream_db.get(Message, assistant_message.id)
                 if stored_message:
-                    stored_message.content = normalize_citations("".join(parts)).strip()
-                    stored_message.citations = citations
+                    final_content = normalize_citations("".join(parts)).strip()
+                    stored_message.content = final_content
+
+                    # Parse citations actually referenced in the answer (e.g. [1], [2], [1, 2])
+                    cited_indices: set[int] = set()
+                    for block in re.findall(r"\[([0-9,\s–-]+)\]", final_content):
+                        for part in re.split(r"[,–\s-]+", block):
+                            if part.isdigit():
+                                cited_indices.add(int(part))
+
+                    if cited_indices:
+                        verified_citations = [c for c in citations if c["index"] in cited_indices]
+                    else:
+                        # Fallback to top-scoring citations if model answered descriptively without numbers
+                        verified_citations = [c for c in citations if c.get("score", 0) >= 0.20][:5] or citations[:2]
+
+                    stored_message.citations = verified_citations
                     stored_message.model = used_runtime.label
                     await stream_db.commit()
+
+                    # Emit citations event to notify frontend of verified source pruning
+                    yield f"data: {json.dumps({'type': 'citations', 'citations': verified_citations})}\n\n"
         yield f"data: {json.dumps({'type': 'done'})}\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})

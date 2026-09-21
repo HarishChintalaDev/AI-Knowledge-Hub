@@ -9,6 +9,7 @@ export interface DocumentScopeModalProps {
   documents: DocumentItem[]
   selectedDocIds: string[]
   isCreating: boolean
+  confirmLabel?: string
   error?: string
   onClose: () => void
   onToggleDoc: (id: string) => void
@@ -22,6 +23,7 @@ export default function DocumentScopeModal({
   documents,
   selectedDocIds,
   isCreating,
+  confirmLabel,
   error,
   onClose,
   onToggleDoc,
@@ -129,9 +131,9 @@ export default function DocumentScopeModal({
         {/* Footer */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-100 pt-3 dark:border-slate-800/80">
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            {selectedDocIds.length > 0
+            {selectedDocIds.length > 0 && selectedDocIds.length < readyDocuments.length
               ? `${selectedDocIds.length} of ${readyDocuments.length} selected`
-              : 'All ready documents will be queried'}
+              : 'All files (queries entire library)'}
           </span>
 
           <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
@@ -152,7 +154,7 @@ export default function DocumentScopeModal({
               isLoading={isCreating}
               disabled={isCreating || readyDocuments.length === 0}
             >
-              Start conversation
+              {confirmLabel || 'Apply scope'}
             </Button>
           </div>
         </div>

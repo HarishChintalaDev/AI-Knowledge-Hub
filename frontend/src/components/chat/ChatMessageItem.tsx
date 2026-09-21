@@ -31,8 +31,27 @@ export default function ChatMessageItem({
   }, [])
 
   const sources = useMemo(() => {
+    if (!message.citations || message.citations.length === 0) return []
+
+    // Parse citation numbers actually referenced in the message content (e.g. [1], [2], [1, 2])
+    const citedIndices = new Set<number>()
+    const matches = (message.content || '').matchAll(/\[([0-9,\s–-]+)\]/g)
+    for (const match of matches) {
+      const parts = match[1].split(/[,–\s-]+/)
+      for (const part of parts) {
+        const num = parseInt(part, 10)
+        if (!isNaN(num)) citedIndices.add(num)
+      }
+    }
+
+    // If message contains inline citations, show only those actually cited;
+    // Otherwise fallback to all available citations (e.g. during initial stream or narrative prose)
+    const activeCitations = citedIndices.size > 0
+      ? message.citations.filter((c) => citedIndices.has(c.index))
+      : message.citations
+
     const groups = new Map<string, { key: string; name: string; citations: Citation[] }>()
-    for (const citation of message.citations || []) {
+    for (const citation of activeCitations) {
       const key = citation.document_id || citation.document_name
       const group = groups.get(key) || { key, name: citation.document_name || 'Document', citations: [] }
       if (!group.citations.some((item) => item.index === citation.index)) {
@@ -41,7 +60,7 @@ export default function ChatMessageItem({
       groups.set(key, group)
     }
     return Array.from(groups.values())
-  }, [message.citations])
+  }, [message.citations, message.content])
 
   const handleCopy = async () => {
     clearTimeout(copyTimer.current)
@@ -130,6 +149,39 @@ export default function ChatMessageItem({
           )}
         </div>
 
+        {/* Grounded Source & Page Attribution Chips */}
+        {sources.length > 0 && !streaming && (
+          <div className="mb-2 flex flex-wrap items-center gap-1.5 animate-in fade-in duration-200">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              Source:
+            </span>
+            {sources.map((source) => {
+              const pages = Array.from(
+                new Set(source.citations.map((c) => c.page).filter((p): p is number => p != null))
+              ).sort((a, b) => a - b)
+              const pageLabel = pages.length > 0 ? `Page ${pages.join(', ')}` : (source.citations[0]?.section || 'Document')
+              return (
+                <button
+                  key={source.key}
+                  type="button"
+                  onClick={() => {
+                    setExpandedDoc(source.key)
+                    const firstCit = source.citations[0]
+                    if (firstCit) setHighlightedCitation(firstCit.index)
+                  }}
+                  title={`Click to view verified excerpts from ${source.name}`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-50/80 px-2.5 py-0.5 text-[11px] font-medium text-emerald-800 shadow-xs transition hover:bg-emerald-100 hover:border-emerald-500/40 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+                >
+                  <FileText size={11} className="shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                  <span className="max-w-[260px] truncate font-semibold">{source.name}</span>
+                  <span className="text-emerald-500 dark:text-emerald-400">·</span>
+                  <span className="font-bold text-emerald-700 dark:text-emerald-300">{pageLabel}</span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+
         {streaming && !message.content ? (
           <div role="status" className="flex items-center gap-2 py-3 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             <LoaderCircle size={15} className="animate-spin text-emerald-600" aria-hidden="true" />
@@ -163,6 +215,10 @@ export default function ChatMessageItem({
               {sources.map((source) => {
                 const isExpanded = expandedDoc === source.key
                 const sourceContainerId = `source-${message.id}-${source.key}`
+                const pages = Array.from(
+                  new Set(source.citations.map((c) => c.page).filter((p): p is number => p != null))
+                ).sort((a, b) => a - b)
+                const pageLabel = pages.length > 0 ? `Page ${pages.join(', ')}` : (source.citations[0]?.section || '')
 
                 return (
                   <div
@@ -184,6 +240,11 @@ export default function ChatMessageItem({
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
+                        {pageLabel && (
+                          <span className="rounded-md border border-emerald-200/80 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-300">
+                            {pageLabel}
+                          </span>
+                        )}
                         <span className="text-[10px] text-slate-500 dark:text-slate-400">
                           {source.citations.length} {source.citations.length === 1 ? 'excerpt' : 'excerpts'}
                         </span>
@@ -212,12 +273,17 @@ export default function ChatMessageItem({
                                 : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-[#161b22]'
                             )}
                           >
-                            <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                              <span className="rounded bg-emerald-100 px-1 py-0.5 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                                [{citation.index}]
+                            <p className="mb-1 flex items-center justify-between text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                              <span className="flex items-center gap-1.5">
+                                <span className="rounded bg-emerald-100 px-1 py-0.5 font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                  [{citation.index}]
+                                </span>
+                                <span className="text-slate-900 dark:text-slate-100 font-bold">
+                                  {citation.page != null ? `Page ${citation.page}` : citation.section || 'Excerpt'}
+                                </span>
                               </span>
-                              <span>
-                                {citation.page != null ? `Page ${citation.page}` : citation.section || 'Excerpt'}
+                              <span className="max-w-[200px] truncate text-[10px] font-normal text-slate-400 dark:text-slate-500">
+                                {citation.document_name}
                               </span>
                             </p>
                             <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">

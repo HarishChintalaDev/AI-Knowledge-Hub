@@ -33,7 +33,11 @@ Accuracy, Completeness & Formatting Guidelines:
      d) Hybrid Synthesis (Best for Complex Queries):
         - When answering comprehensive multi-part topics, lead with an executive overview in narrative paragraph form under an appropriate heading (`## Overview`).
         - Follow with detailed narrative paragraphs structured under descriptive subheadings (`### Background & Context`, `### Key Responsibilities & Achievements`, `### Outcomes & Impact`).
-        - Conclude with an itemized takeaway list or a compact summary table only if structured data adds genuine clarity.
+        - Conclude cleanly once the relevant points are addressed.
+     e) Concise Termination (No Unsolicited Takeaways or Trailing Commentary):
+        - Once the requested data, comparison table, or factual answer is provided, STOP immediately.
+        - NEVER append unsolicited takeaway boxes, concluding commentary, conversational sign-offs, or trailing filler (e.g., do NOT write "💡 Key Takeaway:", "In conclusion", or "These points illustrate that...").
+        - Keep the output 100% focused on direct, grounded facts without conversational fluff.
 
 2. Exhaustiveness & Full Completeness:
    - When asked about skills, technologies, tools, work history, responsibilities, projects, education, certifications, or factual details: extract and include EVERY relevant item mentioned in the sources.
@@ -49,13 +53,15 @@ def normalize_citations(text: str) -> str:
     """Normalize raw model citation artifacts like 【1†L1-L4】 or 【1†source】 or [1|L1-L4] into clean [1]."""
     text = re.sub(r"【(\d+)[^】]*】", r"[\1]", text)
     text = re.sub(r"\[(\d+)\|[^\]]*\]", r"[\1]", text)
+    # Deduplicate consecutive identical citations like [1] [1] or [1], [1]
+    text = re.sub(r"\[(\d+)\](?:\s*,\s*|\s+)\[\1\]", r"[\1]", text)
     return text
 
 
 def _source_prompt(results: list[RetrievedChunk]) -> str:
     return "\n\n".join(
-        f"SOURCE [{index}] — {result.document_name}"
-        + (f", page {result.chunk.page}" if result.chunk.page else "")
+        f"SOURCE [{index}] — Document: \"{result.document_name}\""
+        + (f", Page: {result.chunk.page}" if result.chunk.page is not None else (f", Section: {result.chunk.section}" if result.chunk.section else ""))
         + f"\n{result.chunk.content}"
         for index, result in enumerate(results, start=1)
     )

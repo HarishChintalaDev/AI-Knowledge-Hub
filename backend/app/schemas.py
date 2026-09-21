@@ -103,6 +103,10 @@ class ConversationCreate(BaseModel):
     document_ids: list[str] = Field(default_factory=list)
 
 
+class ConversationUpdate(BaseModel):
+    document_ids: list[str] = Field(default_factory=list)
+
+
 class ConversationOut(ORMModel):
     id: str
     workspace_id: str

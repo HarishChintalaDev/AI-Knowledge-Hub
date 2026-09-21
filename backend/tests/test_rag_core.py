@@ -120,3 +120,115 @@ def test_end_to_end_upload_index_chat_and_admin_stats():
         assert stats.status_code == 200
         assert stats.json()["documents"] == 1
         assert stats.json()["messages"] == 2
+
+
+def test_multi_document_query_disambiguation_and_pruning():
+    unique = uuid.uuid4().hex[:10]
+    with TestClient(app) as client:
+        registration = client.post(
+            "/api/auth/register",
+            json={"name": "MultiDoc Tester", "email": f"multidoc-{unique}@example.com", "password": "secure-pass-123"},
+        )
+        assert registration.status_code == 201
+        headers = {"Authorization": f"Bearer {registration.json()['access_token']}"}
+        workspaces = client.get("/api/workspaces", headers=headers).json()
+        workspace_id = workspaces[0]["id"]
+
+        # Configure custom endpoint
+        client.post(
+            "/api/providers/configure",
+            headers=headers,
+            json={
+                "provider": "custom",
+                "api_key": "",
+                "base_url": "http://127.0.0.1:9/v1",
+                "model": "cloud-model",
+            },
+        )
+
+        # Upload Doc 1: Technical AI Handbook
+        upload1 = client.post(
+            "/api/documents",
+            headers=headers,
+            data={"workspace_id": workspace_id},
+            files={
+                "file": (
+                    "AI_Comprehensive_Handbook.txt",
+                    b"Artificial Intelligence (AI) is the overarching discipline that aims to create systems capable of learning and reasoning. Machine Learning and Deep Learning are sub-disciplines of AI.",
+                    "text/plain",
+                )
+            },
+        )
+        assert upload1.status_code == 202
+
+        # Upload Doc 2: Resume with stray mention of 'Azure AI' and unrelated mechanical work
+        upload2 = client.post(
+            "/api/documents",
+            headers=headers,
+            data={"workspace_id": workspace_id},
+            files={
+                "file": (
+                    "Harish_Chintala_Resume.txt",
+                    b"Harish Chintala is a Quality Engineering Specialist. Experience: Automation testing with Selenium, PyTest, CI/CD. Certifications: Azure AI Fundamentals. Previous project: metal cutting using a water jet machine.",
+                    "text/plain",
+                )
+            },
+        )
+        assert upload2.status_code == 202
+
+        # Create workspace-wide conversation (no document_ids filter)
+        conv = client.post(
+            "/api/conversations",
+            headers=headers,
+            json={"workspace_id": workspace_id, "document_ids": []},
+        )
+        assert conv.status_code == 201
+        conv_id = conv.json()["id"]
+
+        # 1. Query about AI conceptual definition
+        with client.stream(
+            "POST",
+            f"/api/conversations/{conv_id}/messages",
+            headers=headers,
+            json={"content": "What is AI?"},
+        ) as answer:
+            stream_text = "".join(answer.iter_text())
+
+        assert answer.status_code == 200
+        # The retrieved citations in the stream metadata should ONLY include the AI Handbook
+        import json
+        metadata_lines = [
+            json.loads(line[6:])
+            for line in stream_text.split("\n")
+            if line.startswith("data: ") and "metadata" in line
+        ]
+        assert len(metadata_lines) > 0
+        citations = metadata_lines[0].get("citations", [])
+        assert len(citations) > 0
+        doc_names = {c["document_name"] for c in citations}
+        assert "AI_Comprehensive_Handbook.txt" in doc_names
+        # Crucial assertion: Harish_Chintala_Resume.txt must NOT leak into the "What is AI?" answer
+        assert "Harish_Chintala_Resume.txt" not in doc_names
+
+        # 2. Query about Harish's certifications and testing experience
+        with client.stream(
+            "POST",
+            f"/api/conversations/{conv_id}/messages",
+            headers=headers,
+            json={"content": "What automation testing and certifications does Harish have?"},
+        ) as answer2:
+            stream_text2 = "".join(answer2.iter_text())
+
+        assert answer2.status_code == 200
+        metadata_lines2 = [
+            json.loads(line[6:])
+            for line in stream_text2.split("\n")
+            if line.startswith("data: ") and "metadata" in line
+        ]
+        assert len(metadata_lines2) > 0
+        citations2 = metadata_lines2[0].get("citations", [])
+        assert len(citations2) > 0
+        doc_names2 = {c["document_name"] for c in citations2}
+        assert "Harish_Chintala_Resume.txt" in doc_names2
+        # Crucial assertion: AI_Comprehensive_Handbook.txt must NOT leak into the candidate profile answer
+        assert "AI_Comprehensive_Handbook.txt" not in doc_names2

@@ -523,13 +523,15 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
               </p>
 
               {/* Supported formats chips */}
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">PDF</span>
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">DOCX</span>
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">TXT</span>
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">MD</span>
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">CSV</span>
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">ZIP</span>
+              <div className="mt-3.5 flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                {['PDF', 'DOCX', 'TXT', 'MD', 'CSV', 'ZIP'].map((fmt) => (
+                  <span
+                    key={fmt}
+                    className="rounded-md border border-slate-200/80 bg-slate-100/80 px-2 py-0.5 tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-300"
+                  >
+                    {fmt}
+                  </span>
+                ))}
               </div>
 
               <input
@@ -560,26 +562,28 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
                 }}
               />
 
-              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                 <Button
                   type="button"
                   variant="primary"
-                  size="sm"
+                  size="md"
+                  leftIcon={<FileText size={16} className="shrink-0" />}
                   disabled={uploading}
                   onClick={() => fileInputRef.current?.click()}
+                  className="min-w-[140px] font-medium shadow-sm"
                 >
-                  <FileText size={15} className="mr-1.5" />
                   Choose Files
                 </Button>
 
                 <Button
                   type="button"
                   variant="secondary"
-                  size="sm"
+                  size="md"
+                  leftIcon={<Folder size={16} className="shrink-0" />}
                   disabled={uploading}
                   onClick={() => folderInputRef.current?.click()}
+                  className="min-w-[140px] font-medium shadow-sm"
                 >
-                  <Folder size={15} className="mr-1.5" />
                   Choose Folder
                 </Button>
               </div>
