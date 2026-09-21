@@ -15,7 +15,7 @@ from ..config import settings
 from ..models import ModelPreference, ProviderCredential
 from ..schemas import ModelOption, ProviderOption
 
-ProviderKind = Literal["built-in", "local", "cloud", "custom"]
+ProviderKind = Literal["cloud", "custom"]
 ConnectedBy = Literal["automatic", "environment", "user", "none"]
 
 
@@ -27,12 +27,10 @@ class ProviderInfo(TypedDict):
 
 
 PROVIDERS: dict[str, ProviderInfo] = {
-    "local": {"name": "Built-in grounded", "kind": "built-in", "base_url": "", "default": "extractive-grounded-v1"},
-    "ollama": {"name": "Ollama (Meta Llama & Local)", "kind": "local", "base_url": settings.ollama_base_url, "default": ""},
-    "openai": {"name": "OpenAI", "kind": "cloud", "base_url": settings.openai_base_url, "default": "gpt-4o"},
+    "openai": {"name": "OpenAI (ChatGPT)", "kind": "cloud", "base_url": settings.openai_base_url, "default": "gpt-4o-mini"},
     "anthropic": {"name": "Anthropic Claude", "kind": "cloud", "base_url": "https://api.anthropic.com/v1", "default": "claude-3-7-sonnet-20250219"},
     "gemini": {"name": "Google Gemini", "kind": "cloud", "base_url": "https://generativelanguage.googleapis.com/v1beta", "default": "gemini-2.5-flash"},
-    "groq": {"name": "Groq", "kind": "cloud", "base_url": "https://api.groq.com/openai/v1", "default": "llama-3.3-70b-versatile"},
+    "groq": {"name": "Groq LPUs", "kind": "cloud", "base_url": "https://api.groq.com/openai/v1", "default": "llama-3.3-70b-versatile"},
     "xai": {"name": "xAI Grok", "kind": "cloud", "base_url": "https://api.x.ai/v1", "default": "grok-3-mini"},
     "deepseek": {"name": "DeepSeek", "kind": "cloud", "base_url": "https://api.deepseek.com", "default": "deepseek-chat"},
     "kimi": {"name": "Moonshot Kimi", "kind": "cloud", "base_url": "https://api.moonshot.cn/v1", "default": "kimi-k1.5"},
@@ -52,8 +50,6 @@ class ModelRuntime:
     def label(self) -> str:
         return f"{self.provider}/{self.model}"
 
-
-_ollama_cache: tuple[float, list[str]] = (0.0, [])
 
 
 def _fernet() -> Fernet:
@@ -109,22 +105,6 @@ async def user_connection(
         return environment[0], environment[1], "environment"
     return None
 
-
-async def discover_ollama_models(force: bool = False) -> list[str]:
-    global _ollama_cache
-    if not force and time.monotonic() - _ollama_cache[0] < 15:
-        return _ollama_cache[1]
-    try:
-        async with httpx.AsyncClient(timeout=1.5) as client:
-            response = await client.get(f"{settings.ollama_base_url.rstrip('/')}/api/tags")
-            response.raise_for_status()
-            models = sorted(
-                {item.get("name", "").strip() for item in response.json().get("models", []) if item.get("name")}
-            )
-    except (httpx.HTTPError, ValueError, KeyError):
-        models = []
-    _ollama_cache = (time.monotonic(), models)
-    return models
 
 
 def is_supported_chat_model(provider: str, model_id: str) -> bool:
@@ -245,22 +225,31 @@ async def discover_remote_models(provider: str, api_key: str, base_url: str) -> 
 
 
 async def resolve_runtime(db: AsyncSession, user_id: str) -> ModelRuntime:
+    cloud_providers = (
+        "openai",
+        "anthropic",
+        "gemini",
+        "groq",
+        "xai",
+        "deepseek",
+        "kimi",
+        "openrouter",
+        "custom",
+    )
     preference = await db.scalar(select(ModelPreference).where(ModelPreference.user_id == user_id))
-    if preference:
-        if preference.provider == "local":
-            return ModelRuntime("local", "extractive-grounded-v1")
-        if preference.provider == "ollama":
-            return ModelRuntime("ollama", preference.model, base_url=settings.ollama_base_url)
+    if preference and preference.provider in PROVIDERS:
         connection = await user_connection(db, user_id, preference.provider)
         if connection:
             return ModelRuntime(preference.provider, preference.model, connection[0], connection[1])
 
-    # A detected on-device generative model wins by default; otherwise the built-in
-    # grounded extractive model is always available and never requires a secret.
-    ollama_models = await discover_ollama_models()
-    if ollama_models:
-        return ModelRuntime("ollama", ollama_models[0], base_url=settings.ollama_base_url)
-    return ModelRuntime("local", "extractive-grounded-v1")
+    # If no valid preference is saved, find the first provider configured via DB or environment
+    for provider in cloud_providers:
+        connection = await user_connection(db, user_id, provider)
+        if connection:
+            default_model = PROVIDERS[provider]["default"]
+            return ModelRuntime(provider, default_model, connection[0], connection[1])
+
+    return ModelRuntime("unconfigured", "none", "", "")
 
 
 async def set_preference(db: AsyncSession, user_id: str, provider: str, model: str) -> ModelPreference:
@@ -293,30 +282,7 @@ async def save_credential(
 
 async def provider_catalog(db: AsyncSession, user_id: str) -> list[ProviderOption]:
     preference = await db.scalar(select(ModelPreference).where(ModelPreference.user_id == user_id))
-    options = [
-        ProviderOption(
-            id="local",
-            name=PROVIDERS["local"]["name"],
-            kind="built-in",
-            configured=True,
-            connected_by="automatic",
-            models=[ModelOption(id="extractive-grounded-v1", name="Grounded Local (no key)")],
-            supports_discovery=False,
-        )
-    ]
-    ollama_models = await discover_ollama_models()
-    options.append(
-        ProviderOption(
-            id="ollama",
-            name="Ollama",
-            kind="local",
-            configured=bool(ollama_models),
-            connected_by="automatic" if ollama_models else "none",
-            models=[ModelOption(id=model, name=model) for model in ollama_models],
-            base_url=settings.ollama_base_url,
-        )
-    )
-    remote_providers = (
+    cloud_providers = (
         "openai",
         "anthropic",
         "gemini",
@@ -327,9 +293,7 @@ async def provider_catalog(db: AsyncSession, user_id: str) -> list[ProviderOptio
         "openrouter",
         "custom",
     )
-    # Read the shared database session sequentially, then overlap independent
-    # HTTP requests so one slow provider does not delay starting the others.
-    connections = {provider: await user_connection(db, user_id, provider) for provider in remote_providers}
+    connections = {provider: await user_connection(db, user_id, provider) for provider in cloud_providers}
 
     async def remote_option(provider: str) -> ProviderOption:
         connection = connections[provider]
@@ -360,5 +324,5 @@ async def provider_catalog(db: AsyncSession, user_id: str) -> list[ProviderOptio
             base_url=base_url or None,
         )
 
-    options.extend(await asyncio.gather(*(remote_option(provider) for provider in remote_providers)))
-    return options
+    options = await asyncio.gather(*(remote_option(provider) for provider in cloud_providers))
+    return list(options)

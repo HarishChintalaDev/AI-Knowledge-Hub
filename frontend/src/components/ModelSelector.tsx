@@ -39,84 +39,75 @@ interface ProviderConnectMeta {
 const PROVIDER_CONNECT_INFOS: Record<string, ProviderConnectMeta> = {
   openai: {
     id: 'openai',
-    name: 'OpenAI',
-    badge: 'GPT & o-Series',
-    subtitle: 'Enter API key to connect and auto-discover models',
+    name: 'OpenAI (ChatGPT)',
+    badge: 'ChatGPT & o-Series',
+    subtitle: 'Connect GPT-4o, GPT-4o-mini, o3-mini & o1 models',
   },
   anthropic: {
     id: 'anthropic',
     name: 'Anthropic Claude',
-    badge: 'Hybrid Reasoning',
-    subtitle: 'Enter API key to connect and auto-discover models',
+    badge: 'Claude 3.7 & 3.5',
+    subtitle: 'Connect Claude 3.7 Sonnet, 3.5 Sonnet & Haiku',
   },
   gemini: {
     id: 'gemini',
     name: 'Google Gemini',
-    badge: 'Multimodal',
-    subtitle: 'Enter API key to connect and auto-discover models',
+    badge: '1M+ Context · Free Tier',
+    subtitle: 'Connect Gemini 2.5 Flash, 2.5 Pro & 2.0 Flash',
   },
   groq: {
     id: 'groq',
     name: 'Groq LPUs',
-    badge: 'Ultra-Fast',
-    subtitle: 'Enter API key to connect and auto-discover models',
+    badge: '300+ tok/s · Free Tier',
+    subtitle: 'Connect ultra-fast Llama 3.3 70B & DeepSeek R1',
   },
   xai: {
     id: 'xai',
     name: 'xAI Grok',
-    badge: 'Reasoning',
-    subtitle: 'Enter API key to connect and auto-discover models',
-  },
-  ollama: {
-    id: 'ollama',
-    name: 'Ollama',
-    badge: 'Local Engine',
-    subtitle: 'Run local open-weight models on your device via Ollama',
+    badge: 'Grok 3 & 2',
+    subtitle: 'Connect Grok 3, Grok 3 Mini & Grok 2',
   },
   deepseek: {
     id: 'deepseek',
     name: 'DeepSeek',
     badge: 'Direct API',
-    subtitle: 'Enter API key to connect and auto-discover models',
+    subtitle: 'Connect DeepSeek V3 & DeepSeek R1',
   },
   kimi: {
     id: 'kimi',
     name: 'Moonshot Kimi',
-    badge: 'Direct API',
-    subtitle: 'Enter API key to connect and auto-discover models',
+    badge: 'Moonshot K1.5',
+    subtitle: 'Connect Moonshot Kimi K1.5 ultra-long context',
   },
   openrouter: {
     id: 'openrouter',
     name: 'OpenRouter',
-    badge: 'Multi-Lab Hub',
-    subtitle: 'Enter API key to connect and discover 300+ models across labs',
+    badge: '300+ Unified Models',
+    subtitle: 'Single key for models across all major AI labs',
   },
   custom: {
     id: 'custom',
     name: 'Custom OpenAI-Compatible API',
-    badge: 'Self-Hosted',
-    subtitle: 'Connect local vLLM, LM Studio, or private OpenAI gateway',
+    badge: 'OpenAI-Compatible',
+    subtitle: 'Connect vLLM, Together, or private OpenAI gateway',
   },
 }
 
 const PROVIDER_KEY_URLS: Record<string, { url: string; label: string }> = {
-  groq: { url: 'https://console.groq.com/keys', label: 'Get Groq Key ↗' },
+  gemini: { url: 'https://aistudio.google.com/app/apikey', label: 'Get Free Gemini Key ↗' },
+  groq: { url: 'https://console.groq.com/keys', label: 'Get Free Groq Key ↗' },
   openai: { url: 'https://platform.openai.com/api-keys', label: 'Get OpenAI Key ↗' },
   anthropic: { url: 'https://console.anthropic.com/settings/keys', label: 'Get Anthropic Key ↗' },
-  gemini: { url: 'https://aistudio.google.com/app/apikey', label: 'Get Gemini Key ↗' },
   deepseek: { url: 'https://platform.deepseek.com/api_keys', label: 'Get DeepSeek Key ↗' },
   kimi: { url: 'https://platform.moonshot.cn/console/api-keys', label: 'Get Moonshot Kimi Key ↗' },
   xai: { url: 'https://console.x.ai/', label: 'Get xAI Key ↗' },
   openrouter: { url: 'https://openrouter.ai/keys', label: 'Get OpenRouter Key ↗' },
-  ollama: { url: 'https://ollama.com', label: 'Ollama Guide ↗' },
   custom: { url: 'https://platform.openai.com/docs/api-reference', label: 'OpenAI Spec ↗' },
 }
 
 function providerDisplayName(provider?: ProviderOption | { id?: string; name?: string }) {
   if (!provider) return 'AI Provider'
-  if (provider.id === 'local') return 'Built-in Local'
-  if (provider.id === 'ollama') return 'Ollama'
-  if (provider.id === 'openai') return 'OpenAI'
+  if (provider.id === 'openai') return 'OpenAI (ChatGPT)'
   if (provider.id === 'anthropic') return 'Anthropic Claude'
   if (provider.id === 'gemini') return 'Google Gemini'
   if (provider.id === 'deepseek') return 'DeepSeek'
@@ -247,18 +238,18 @@ export default function ModelSelector({ active, catalogState, compact = false, o
       )
     }
 
-    // Default fallback
+    // Default fallback when nothing is configured yet
     return {
-      id: 'extractive-grounded-v1',
-      displayName: 'Grounded Local Engine',
-      providerId: 'local',
-      providerGroup: 'Built-in Local',
-      description: 'Zero-API-key local keyword & passage extraction engine.',
-      capabilities: ['Local', 'Fast'],
+      id: 'none',
+      displayName: 'Connect AI Provider',
+      providerId: 'unconfigured',
+      providerGroup: 'Cloud AI',
+      description: 'Enter your API key to enable ChatGPT, Claude, Gemini, or Groq.',
+      capabilities: ['API Key Required'],
       languages: ['Multilingual'],
-      type: 'local',
-      status: 'ready',
-      tags: ['Local', 'Fast'],
+      type: 'cloud',
+      status: 'needs_key',
+      tags: ['Cloud'],
     }
   }, [current, allNormalizedModels, providers, favorites])
 
@@ -279,7 +270,7 @@ export default function ModelSelector({ active, catalogState, compact = false, o
 
   const unconfiguredProviders = useMemo(() => {
     return providers
-      .filter((p) => !p.configured && p.id !== 'local')
+      .filter((p) => !p.configured)
       .sort((a, b) => (PROVIDER_ORDER_MAP[a.id] ?? 99) - (PROVIDER_ORDER_MAP[b.id] ?? 99))
   }, [providers])
 
@@ -1050,11 +1041,9 @@ export default function ModelSelector({ active, catalogState, compact = false, o
                         {selectedCategory !== 'all' ? `No ${selectedCategory} models available` : 'No models found'}
                       </div>
                       <p className="model-empty-text">
-                        {selectedCategory === 'local'
-                          ? 'Only on-device models are shown here. Use the Built-in Grounded engine or start Ollama.'
-                          : selectedCategory === 'reasoning'
+                        {selectedCategory === 'reasoning'
                           ? 'No reasoning models are currently connected. Connect OpenAI (o-series), DeepSeek (R1), or xAI (Grok) to unlock reasoning.'
-                          : 'Try searching for another name, provider (e.g. Groq), or clear the capability filter.'}
+                          : 'Try searching for another name, provider (e.g. Groq, OpenAI), or clear the capability filter.'}
                       </p>
                       {(query || selectedCategory !== 'all') && (
                         <button

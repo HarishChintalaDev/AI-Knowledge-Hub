@@ -415,7 +415,7 @@ function SettingsTab({
           <Row label="Embedding Model" value={provider?.embedding_model || '—'} />
         </div>
         <div className="mt-5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-300">
-          To switch models or connect external providers like OpenAI, Gemini, Groq, or Ollama, visit the{' '}
+          To switch models or connect AI providers like OpenAI (ChatGPT), Anthropic (Claude), Google Gemini, or Groq, visit the{' '}
           <strong className="text-emerald-600 dark:text-emerald-400">AI Models & Providers</strong> page in the sidebar.
         </div>
       </Card>

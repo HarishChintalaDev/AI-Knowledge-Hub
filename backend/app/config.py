@@ -15,11 +15,10 @@ class Settings(BaseSettings):
     max_upload_mb: int = 25
     frontend_origin: str = "http://localhost:5173"
 
-    llm_provider: str = "local"
-    llm_model: str = "extractive-grounded-v1"
+    llm_provider: str = "openai"
+    llm_model: str = "gpt-4o-mini"
     embedding_provider: str = "local"
     embedding_model: str = "hash-384"
-    ollama_base_url: str = "http://localhost:11434"
 
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"

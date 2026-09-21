@@ -135,7 +135,6 @@ async def test_discovery_handles_invalid_response_shapes(mock_provider_http, pay
 async def test_catalog_lists_every_provider_and_preserves_configured_selection(monkeypatch, discovery_fails):
     db = AsyncMock()
     db.scalar.return_value = SimpleNamespace(provider="openai", model="selected-private-model")
-    monkeypatch.setattr(model_providers, "discover_ollama_models", AsyncMock(return_value=[]))
 
     async def connection(db, user_id, provider):
         if provider == "openai":
@@ -165,7 +164,6 @@ async def test_catalog_lists_every_provider_and_preserves_configured_selection(m
 async def test_catalog_overlaps_http_discovery_but_reads_connections_sequentially(monkeypatch):
     db = AsyncMock()
     db.scalar.return_value = None
-    monkeypatch.setattr(model_providers, "discover_ollama_models", AsyncMock(return_value=[]))
     connection_read_active = False
     connection_reads = []
 
@@ -210,8 +208,8 @@ async def test_catalog_overlaps_http_discovery_but_reads_connections_sequentiall
 
     assert started == {"openai", "gemini"}
     assert [provider.id for provider in catalog] == list(model_providers.PROVIDERS)
-    assert catalog[2].models[0].id == "openai-chat"
-    assert catalog[4].models[0].id == "gemini-chat"
+    assert catalog[0].models[0].id == "openai-chat"
+    assert catalog[2].models[0].id == "gemini-chat"
 
 
 @pytest.mark.asyncio

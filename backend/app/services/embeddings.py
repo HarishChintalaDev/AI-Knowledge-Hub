@@ -39,16 +39,6 @@ async def embed_texts(texts: list[str]) -> list[list[float]]:
     if provider == "local":
         return [local_embedding(text) for text in texts]
     async with httpx.AsyncClient(timeout=90) as client:
-        if provider == "ollama":
-            results = []
-            for text in texts:
-                response = await client.post(
-                    f"{settings.ollama_base_url.rstrip('/')}/api/embed",
-                    json={"model": settings.embedding_model, "input": text},
-                )
-                response.raise_for_status()
-                results.append(response.json()["embeddings"][0])
-            return results
         base_url, api_key = _openai_embedding_credentials(provider)
         response = await client.post(
             f"{base_url.rstrip('/')}/embeddings",

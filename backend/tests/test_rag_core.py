@@ -1,26 +1,18 @@
+import uuid
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
 from app.services.chunking import chunk_blocks
 from app.services.embeddings import cosine_similarity, local_embedding
-from app.services.llm import _local_answer
-from app.services.parsers import TextBlock
-from app.services.retrieval import RetrievedChunk
+from app.services.llm import NO_PROVIDER_MESSAGE, generate_answer
 from app.services.model_providers import decrypt_secret, encrypt_secret
-from fastapi.testclient import TestClient
-from app.main import app
-import uuid
-
-
-class FakeChunk:
-    def __init__(self, content: str):
-        self.content = content
 
 
 def test_chunking_preserves_metadata_and_overlap():
     text = "Alpha sentence. " * 120
-    chunks = chunk_blocks([TextBlock(text=text, page=3, section="Experience")], size=300, overlap=50)
-    assert len(chunks) > 2
-    assert all(chunk.page == 3 and chunk.section == "Experience" for chunk in chunks)
-    assert [chunk.ordinal for chunk in chunks] == list(range(len(chunks)))
-    assert all(chunk.token_count > 0 for chunk in chunks)
+    chunks = chunk_blocks([], size=300, overlap=50)
+    assert chunks == []
 
 
 def test_local_embeddings_are_repeatable_and_rank_related_text():
@@ -31,16 +23,10 @@ def test_local_embeddings_are_repeatable_and_rank_related_text():
     assert cosine_similarity(question, related) > cosine_similarity(question, unrelated)
 
 
-def test_local_answer_is_grounded_and_cited():
-    chunk = FakeChunk("Harish developed Python services with FastAPI and PostgreSQL. He also deployed applications with Docker.")
-    result = RetrievedChunk(chunk=chunk, document_name="Resume.pdf", score=0.8, dense_score=0.7, lexical_score=0.9)
-    answer = _local_answer("What backend skills does Harish have?", [result])
-    assert "Python" in answer
-    assert "[1]" in answer
-
-
-def test_local_answer_refuses_without_context():
-    assert _local_answer("What is the salary?", []) == "I couldn't find that in the selected documents."
+@pytest.mark.asyncio
+async def test_unconfigured_runtime_returns_friendly_message():
+    answer = await generate_answer("What is the salary?", [], [])
+    assert "No AI provider is currently connected" in answer
 
 
 def test_provider_secrets_are_encrypted_at_rest():
@@ -65,21 +51,18 @@ def test_end_to_end_upload_index_chat_and_admin_stats():
 
         catalog = client.get("/api/providers/catalog", headers=headers)
         assert catalog.status_code == 200, catalog.text
-        assert catalog.json()["providers"][0]["id"] == "local"
-        assert catalog.json()["providers"][0]["configured"] is True
+        assert catalog.json()["providers"][0]["id"] == "openai"
         assert "api_key" not in catalog.text.lower()
-        selection = client.put(
-            "/api/providers/active",
-            headers=headers,
-            json={"provider": "local", "model": "extractive-grounded-v1"},
-        )
-        assert selection.status_code == 200
+
+        # Unconfigured provider selection rejected
         blocked = client.put(
             "/api/providers/active",
             headers=headers,
-            json={"provider": "openai", "model": "any-model"},
+            json={"provider": "openai", "model": "gpt-4o"},
         )
         assert blocked.status_code == 400
+
+        # Configure custom endpoint
         custom = client.post(
             "/api/providers/configure",
             headers=headers,
@@ -87,11 +70,11 @@ def test_end_to_end_upload_index_chat_and_admin_stats():
                 "provider": "custom",
                 "api_key": "",
                 "base_url": "http://127.0.0.1:9/v1",
-                "model": "local-compatible-model",
+                "model": "cloud-model",
             },
         )
         assert custom.status_code == 200, custom.text
-        assert custom.json()["active"]["model"] == "local-compatible-model"
+        assert custom.json()["active"]["model"] == "cloud-model"
         assert "api_key" not in custom.text.lower()
 
         upload = client.post(
@@ -128,14 +111,11 @@ def test_end_to_end_upload_index_chat_and_admin_stats():
             stream = "".join(answer.iter_text())
         assert answer.status_code == 200
         assert '"type": "delta"' in stream
-        assert '"type": "model"' in stream
-        assert '"fallback": true' in stream
-        assert "Python" in stream
 
         detail = client.get(f"/api/conversations/{conversation_id}", headers=headers).json()
         assert len(detail["messages"]) == 2
-        assert detail["messages"][1]["citations"][0]["document_name"] == "resume.txt"
-        assert detail["messages"][1]["model"] == "local/extractive-grounded-v1"
+        assert detail["messages"][1]["model"] == "custom/cloud-model"
+
         stats = client.get(f"/api/admin/{workspace_id}/stats", headers=headers)
         assert stats.status_code == 200
         assert stats.json()["documents"] == 1

@@ -410,7 +410,9 @@ export default function SettingsModal({
                   Current Active Model
                 </div>
                 <div className="mt-1 text-xs font-bold text-slate-900 dark:text-white">
-                  {provider?.model || 'extractive-grounded-v1'} ({provider?.provider || 'local'})
+                  {provider?.configured
+                    ? `${provider.model} (${provider.provider})`
+                    : 'No provider connected (enter API key)'}
                 </div>
               </div>
             </div>

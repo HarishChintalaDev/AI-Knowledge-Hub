@@ -61,83 +61,16 @@ def _source_prompt(results: list[RetrievedChunk]) -> str:
     )
 
 
-def _local_answer(question: str, results: list[RetrievedChunk]) -> str:
-    if not results or results[0].score < 0.008:
-        return "I couldn't find that in the selected documents."
-    query_lower = question.lower()
-    is_skills_query = any(w in query_lower for w in ("skill", "skills", "skkils", "tech", "technologies", "tools", "languages", "stack"))
-    is_exp_query = any(w in query_lower for w in ("experience", "experiences", "experince", "work", "job", "career", "company", "role"))
-
-    # If asking for skills, extract all bullet points and categories across sources
-    if is_skills_query:
-        extracted: list[str] = []
-        seen: set[str] = set()
-        for index, result in enumerate(results, start=1):
-            lines = [line.strip() for line in result.chunk.content.splitlines() if line.strip()]
-            for line in lines:
-                clean_line = line.strip(" •-\t")
-                if any(kw in clean_line.lower() for kw in (
-                    "programming languages", "frontend", "backend", "automation", "testing",
-                    "api testing", "devops", "cloud", "databases", "operating systems",
-                    "frameworks", "tools", "skills", "technologies", "problem-solving"
-                )) or (clean_line.startswith("-") or ":" in clean_line and len(clean_line) < 120):
-                    key = clean_line.lower()
-                    if key not in seen and len(clean_line) > 3:
-                        seen.add(key)
-                        extracted.append(f"• **{clean_line}** [{index}]" if ":" in clean_line and not clean_line.startswith("•") else f"• {clean_line} [{index}]")
-        if extracted:
-            return "## Technical Skills & Competencies\n\n" + "\n".join(extracted)
-
-    # General extractive fallback with generous threshold
-    query_terms = set(tokenize(question))
-    candidates: list[tuple[float, str, int]] = []
-    for index, result in enumerate(results, start=1):
-        sentences = re.split(r"(?<=[.!?])\s+|\n+", result.chunk.content)
-        for sentence in sentences:
-            sentence = sentence.strip(" •-\t")
-            if len(sentence) < 15:
-                continue
-            terms = set(tokenize(sentence))
-            overlap = len(query_terms & terms) / (len(query_terms) or 1)
-            candidates.append((overlap * 0.7 + result.score * 0.3, sentence, index))
-    candidates.sort(reverse=True, key=lambda item: item[0])
-    selected: list[tuple[str, int]] = []
-    seen = set()
-    for score, sentence, index in candidates:
-        key = sentence.lower()
-        if key in seen or (score < 0.04 and selected):
-            continue
-        selected.append((sentence, index))
-        seen.add(key)
-        if len(selected) == 12:
-            break
-    if not selected:
-        return "I couldn't find that in the selected documents."
-
-    # If the user specifically asked for a table
-    if any(w in query_lower for w in ("table", "tabular", "matrix")):
-        header = "| # | Key Information from Selected Documents |\n|---|---|\n"
-        rows = "\n".join(f"| {i} | {sentence} [{idx}] |" for i, (sentence, idx) in enumerate(selected, start=1))
-        return f"## Summary\n\n{header}{rows}"
-
-    # Default to narrative paragraph flow with title and subheadings
-    paragraphs: list[str] = []
-    for i in range(0, len(selected), 3):
-        chunk = selected[i:i + 3]
-        paragraphs.append(" ".join(f"{s} [{idx}]" for s, idx in chunk))
-
-    return "## Summary Overview\n\n" + "\n\n".join(paragraphs)
-
-
 def _configured_runtime() -> ModelRuntime:
     provider = settings.llm_provider.lower()
     values = {
-        "local": ("", ""),
-        "ollama": ("", settings.ollama_base_url),
         "openai": (settings.openai_api_key, settings.openai_base_url),
+        "anthropic": (settings.anthropic_api_key, "https://api.anthropic.com/v1"),
         "gemini": (settings.gemini_api_key, "https://generativelanguage.googleapis.com/v1beta"),
         "groq": (settings.groq_api_key, "https://api.groq.com/openai/v1"),
         "xai": (settings.xai_api_key, "https://api.x.ai/v1"),
+        "deepseek": (settings.deepseek_api_key, "https://api.deepseek.com"),
+        "kimi": (settings.kimi_api_key, "https://api.moonshot.cn/v1"),
         "openrouter": (settings.openrouter_api_key, "https://openrouter.ai/api/v1"),
         "custom": (settings.custom_api_key, settings.custom_base_url),
     }
@@ -145,24 +78,24 @@ def _configured_runtime() -> ModelRuntime:
     return ModelRuntime(provider, settings.llm_model, api_key, base_url)
 
 
+NO_PROVIDER_MESSAGE = (
+    "No AI provider is currently connected. Please connect an API key (OpenAI ChatGPT, "
+    "Anthropic Claude, Google Gemini, Groq, etc.) in the Model Selector or Settings to generate responses."
+)
+
+
 async def generate_answer(
     question: str, results: list[RetrievedChunk], history: list[dict], runtime: ModelRuntime | None = None
 ) -> str:
     runtime = runtime or _configured_runtime()
     provider = runtime.provider
-    if provider == "local":
-        return _local_answer(question, results)
+    if provider == "unconfigured" or (not runtime.api_key and provider != "custom"):
+        return NO_PROVIDER_MESSAGE
+
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     messages.extend(history[-6:])
     messages.append({"role": "user", "content": f"SOURCES:\n{_source_prompt(results)}\n\nQUESTION:\n{question}"})
     async with httpx.AsyncClient(timeout=120) as client:
-        if provider == "ollama":
-            response = await client.post(
-                f"{runtime.base_url.rstrip('/')}/api/chat",
-                json={"model": runtime.model, "messages": messages, "stream": False, "options": {"temperature": 0.1}},
-            )
-            response.raise_for_status()
-            return normalize_citations(response.json()["message"]["content"].strip())
         if provider == "gemini":
             response = await client.post(
                 f"{runtime.base_url.rstrip('/')}/models/{runtime.model}:generateContent",
@@ -202,6 +135,7 @@ async def generate_answer(
             response.raise_for_status()
             text = "".join(part.get("text", "") for part in response.json().get("content", []) if part.get("type") == "text")
             return normalize_citations(text.strip())
+
         base_url, api_key = _chat_credentials(runtime)
         response = await client.post(
             f"{base_url.rstrip('/')}/chat/completions",
@@ -224,9 +158,8 @@ async def stream_answer(
     """Stream provider tokens when supported; gracefully chunk complete-only providers."""
     runtime = runtime or _configured_runtime()
     provider = runtime.provider
-    if provider == "local":
-        for token in re.findall(r"\S+\s*", _local_answer(question, results)):
-            yield token
+    if provider == "unconfigured" or (not runtime.api_key and provider != "custom"):
+        yield NO_PROVIDER_MESSAGE
         return
 
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
@@ -240,22 +173,6 @@ async def stream_answer(
         return
 
     async with httpx.AsyncClient(timeout=120) as client:
-        if provider == "ollama":
-            async with client.stream(
-                "POST",
-                f"{runtime.base_url.rstrip('/')}/api/chat",
-                json={"model": runtime.model, "messages": messages, "stream": True, "options": {"temperature": 0.1}},
-            ) as response:
-                response.raise_for_status()
-                async for line in response.aiter_lines():
-                    if not line:
-                        continue
-                    payload = json.loads(line)
-                    token = payload.get("message", {}).get("content", "")
-                    if token:
-                        yield token
-            return
-
         base_url, api_key = _chat_credentials(runtime)
         async with client.stream(
             "POST",

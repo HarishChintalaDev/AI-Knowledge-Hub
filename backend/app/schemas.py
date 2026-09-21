@@ -147,7 +147,7 @@ class ModelOption(BaseModel):
 class ProviderOption(BaseModel):
     id: str
     name: str
-    kind: Literal["built-in", "local", "cloud", "custom"]
+    kind: Literal["cloud", "custom"]
     configured: bool
     connected_by: Literal["automatic", "environment", "user", "none"]
     models: list[ModelOption] = Field(default_factory=list)
@@ -168,5 +168,5 @@ class ProviderConfigureRequest(BaseModel):
 
 
 class ProviderSelectRequest(BaseModel):
-    provider: Literal["local", "ollama", "openai", "gemini", "anthropic", "deepseek", "kimi", "groq", "xai", "openrouter", "custom"]
+    provider: Literal["openai", "gemini", "anthropic", "deepseek", "kimi", "groq", "xai", "openrouter", "custom"]
     model: str = Field(min_length=1, max_length=180)

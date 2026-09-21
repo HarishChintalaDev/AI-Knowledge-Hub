@@ -35,19 +35,17 @@ export interface Provider {
 export interface ModelOption { id: string; name: string }
 export interface ProviderOption {
   id:
-    | 'local'
-    | 'ollama'
     | 'openai'
     | 'anthropic'
     | 'gemini'
-    | 'deepseek'
-    | 'kimi'
     | 'groq'
     | 'xai'
+    | 'deepseek'
+    | 'kimi'
     | 'openrouter'
     | 'custom'
   name: string
-  kind: 'built-in' | 'local' | 'cloud' | 'custom'
+  kind: 'cloud' | 'custom'
   configured: boolean
   connected_by: 'automatic' | 'environment' | 'user' | 'none'
   models: ModelOption[]

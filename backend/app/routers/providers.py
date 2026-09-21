@@ -10,7 +10,6 @@ from ..models import ModelPreference, ProviderCredential, User
 from ..schemas import ProviderCatalog, ProviderConfigureRequest, ProviderOut, ProviderSelectRequest
 from ..services.model_providers import (
     PROVIDERS,
-    discover_ollama_models,
     discover_remote_models,
     provider_catalog,
     resolve_runtime,
@@ -29,7 +28,7 @@ def _output(provider: str, model: str) -> ProviderOut:
         model=model,
         embedding_provider=settings.embedding_provider,
         embedding_model=settings.embedding_model,
-        configured=True,
+        configured=provider != "unconfigured",
     )
 
 
@@ -47,8 +46,6 @@ async def catalog(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ProviderCatalog:
-    if refresh:
-        await discover_ollama_models(force=True)
     runtime = await resolve_runtime(db, user.id)
     return ProviderCatalog(active=_output(runtime.provider, runtime.model), providers=await provider_catalog(db, user.id))
 
@@ -59,17 +56,11 @@ async def select_provider(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ProviderOut:
-    if payload.provider == "local":
-        model = "extractive-grounded-v1"
-    elif payload.provider == "ollama":
-        available = await discover_ollama_models(force=True)
-        if payload.model not in available:
-            raise HTTPException(status_code=400, detail="That local model is not currently available in Ollama")
-        model = payload.model
-    else:
-        if not await user_connection(db, user.id, payload.provider):
-            raise HTTPException(status_code=400, detail="Connect this provider before selecting one of its models")
-        model = payload.model.strip()
+    if payload.provider not in PROVIDERS:
+        raise HTTPException(status_code=400, detail=f"Unsupported provider: {payload.provider}")
+    if not await user_connection(db, user.id, payload.provider):
+        raise HTTPException(status_code=400, detail="Connect this provider with your API key before selecting one of its models")
+    model = payload.model.strip()
     await set_preference(db, user.id, payload.provider, model)
     return _output(payload.provider, model)
 
@@ -113,8 +104,8 @@ async def disconnect_provider(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> None:
-    if provider not in PROVIDERS or provider in {"local", "ollama"}:
-        raise HTTPException(status_code=400, detail="Built-in and automatically detected local providers cannot be removed")
+    if provider not in PROVIDERS:
+        raise HTTPException(status_code=400, detail="Unknown provider")
     credential = await db.scalar(
         select(ProviderCredential).where(
             ProviderCredential.user_id == user.id, ProviderCredential.provider == provider
@@ -124,6 +115,5 @@ async def disconnect_provider(
         await db.delete(credential)
     preference = await db.scalar(select(ModelPreference).where(ModelPreference.user_id == user.id))
     if preference and preference.provider == provider:
-        preference.provider = "local"
-        preference.model = "extractive-grounded-v1"
+        await db.delete(preference)
     await db.commit()

@@ -19,15 +19,6 @@ export interface NormalizedModel {
 
 // Known model curated metadata (to provide rich, verified details without inventing claims)
 const KNOWN_METADATA: Record<string, Partial<NormalizedModel>> = {
-  'extractive-grounded-v1': {
-    displayName: 'Grounded Local Engine',
-    providerGroup: 'Built-in Local',
-    description: 'Zero-API-key local keyword & semantic passage extraction engine running on device.',
-    capabilities: ['Local', 'Grounded', 'Fast'],
-    languages: ['Multilingual'],
-    type: 'local',
-    speed: 'fast',
-  },
   'allam-2-7b': {
     displayName: 'ALLAM 2 7B',
     providerGroup: 'Groq',
@@ -397,8 +388,6 @@ export function parseModelDisplayName(modelId: string): string {
 }
 
 function inferProviderGroup(modelId: string, provider: ProviderOption): string {
-  if (provider.id === 'local') return 'Built-in Local'
-  if (provider.id === 'ollama') return 'Ollama'
   if (provider.id === 'openai') return 'OpenAI'
   if (provider.id === 'anthropic') return 'Anthropic'
   if (provider.id === 'gemini') return 'Google Gemini'
@@ -435,10 +424,6 @@ function inferProviderGroup(modelId: string, provider: ProviderOption): string {
 function inferCapabilities(modelId: string, provider: ProviderOption): string[] {
   const caps: string[] = []
   const lower = modelId.toLowerCase()
-
-  if (provider.id === 'local' || provider.id === 'ollama') {
-    caps.push('Local')
-  }
 
   // Reasoning & frontier thinking models
   if (
@@ -514,8 +499,7 @@ export function normalizeModel(
   const providerGroup = known.providerGroup || inferProviderGroup(model.id, provider)
   const capabilities = known.capabilities || inferCapabilities(model.id, provider)
   const languages = known.languages || inferLanguages(model.id)
-  const isLocal = provider.id === 'local' || provider.id === 'ollama'
-  const isConfigured = provider.configured || provider.id === 'local'
+  const isConfigured = provider.configured
 
   const description =
     known.description ||
@@ -526,7 +510,7 @@ export function normalizeModel(
 
   const status: NormalizedModel['status'] = isConfigured ? 'ready' : 'needs_key'
 
-  const tags = [...capabilities, ...languages, isLocal ? 'Local' : 'Cloud']
+  const tags = [...capabilities, ...languages, 'Cloud']
 
   return {
     id: model.id,
@@ -537,12 +521,12 @@ export function normalizeModel(
     capabilities,
     languages,
     contextWindow: known.contextWindow,
-    type: isLocal ? 'local' : 'cloud',
+    type: 'cloud',
     status,
     speed,
     tags,
     isFavorite: favorites.has(`${provider.id}:${model.id}`),
-    isRecommended: model.id === 'allam-2-7b' || model.id === 'extractive-grounded-v1',
+    isRecommended: model.id === 'gpt-4o' || model.id === 'gpt-4o-mini' || model.id === 'claude-3-7-sonnet-20250219' || model.id === 'gemini-2.5-flash' || model.id === 'llama-3.3-70b-versatile',
   }
 }
 
@@ -579,12 +563,6 @@ export const DEFAULT_PROVIDER_PREVIEWS: Record<string, { id: string; name: strin
     { id: 'grok-3-mini', name: 'grok-3-mini' },
     { id: 'grok-2', name: 'grok-2' },
     { id: 'grok-2-vision', name: 'grok-2-vision' },
-  ],
-  ollama: [
-    { id: 'llama3.3:latest', name: 'llama3.3:latest' },
-    { id: 'deepseek-r1:latest', name: 'deepseek-r1:latest' },
-    { id: 'qwen2.5-coder:latest', name: 'qwen2.5-coder:latest' },
-    { id: 'mistral-small:latest', name: 'mistral-small:latest' },
   ],
   deepseek: [
     { id: 'deepseek-chat', name: 'deepseek-chat' },
@@ -639,8 +617,8 @@ export function normalizeCatalog(
 ): NormalizedModel[] {
   const list: NormalizedModel[] = []
   for (const provider of providers) {
-    // Only include models for providers that have been connected (or built-in local)
-    if (!provider.configured && provider.id !== 'local') continue
+    // Only include models for providers that have been connected
+    if (!provider.configured) continue
 
     for (const model of provider.models) {
       if (isObsoleteOrNonChat(model.id)) continue
@@ -676,8 +654,6 @@ export function filterModels(
     // 1. Category Filter
     if (category !== 'all') {
       if (category === 'favorites' && !m.isFavorite) return false
-      if (category === 'recommended' && !m.isRecommended) return false
-      if (category === 'local' && m.type !== 'local' && m.providerId !== 'local' && m.providerId !== 'ollama') return false
       if (category === 'cloud' && m.type !== 'cloud') return false
       if (category === 'fast' && !m.capabilities.includes('Fast') && m.speed !== 'fast') return false
       if (category === 'reasoning' && !m.capabilities.includes('Reasoning') && !/o1|o3|r1|reason|think|grok-3/i.test(m.id)) return false
@@ -708,17 +684,15 @@ export const PROVIDER_ORDER_MAP: Record<string, number> = {
   gemini: 3,
   groq: 4,
   xai: 5,
-  ollama: 6,
-  deepseek: 7,
-  kimi: 8,
-  openrouter: 9,
-  custom: 10,
-  local: 11,
+  deepseek: 6,
+  kimi: 7,
+  openrouter: 8,
+  custom: 9,
 }
 
 /**
  * Group models by their AI Provider so each connected provider forms a single dropdown accordion.
- * Sorted in user-preferred priority order: OpenAI -> Anthropic -> Gemini -> Groq -> xAI -> Meta/Ollama -> DeepSeek -> Kimi -> OpenRouter -> Custom -> Local.
+ * Sorted in user-preferred priority order: OpenAI -> Anthropic -> Gemini -> Groq -> xAI -> DeepSeek -> Kimi -> OpenRouter -> Custom.
  */
 export function groupModelsByProvider(models: NormalizedModel[]): {
   groupName: string
@@ -728,17 +702,15 @@ export function groupModelsByProvider(models: NormalizedModel[]): {
   const map = new Map<string, { groupName: string; providerId: string; models: NormalizedModel[] }>()
 
   const PROVIDER_TITLES: Record<string, string> = {
-    openai: 'OpenAI',
+    openai: 'OpenAI (ChatGPT)',
     anthropic: 'Anthropic Claude',
     gemini: 'Google Gemini',
     groq: 'Groq LPUs',
     xai: 'xAI Grok',
-    ollama: 'Ollama (Meta Llama & Local)',
     deepseek: 'DeepSeek',
     kimi: 'Moonshot Kimi',
     openrouter: 'OpenRouter',
     custom: 'Custom Compatible API',
-    local: 'Built-in Local',
   }
 
   for (const model of models) {
@@ -762,15 +734,13 @@ export function groupModelsByProvider(models: NormalizedModel[]): {
 export function getAvailableCategories(models: NormalizedModel[]): { id: string; label: string }[] {
   const candidates = [
     { id: 'all', label: 'All' },
+    { id: 'recommended', label: 'Recommended' },
+    { id: 'favorites', label: 'Favorites' },
     { id: 'reasoning', label: 'Reasoning' },
     { id: 'fast', label: 'Fast' },
     { id: 'coding', label: 'Coding' },
-    { id: 'local', label: 'Local' },
-    { id: 'recommended', label: 'Recommended' },
-    { id: 'favorites', label: 'Favorites' },
-    { id: 'audio', label: 'Audio' },
     { id: 'multilingual', label: 'Multilingual' },
-    { id: 'cloud', label: 'Cloud' },
+    { id: 'audio', label: 'Audio' },
   ]
 
   return candidates.filter((c) => {
@@ -779,8 +749,6 @@ export function getAvailableCategories(models: NormalizedModel[]): { id: string;
     return models.some((m) => {
       if (c.id === 'favorites') return Boolean(m.isFavorite)
       if (c.id === 'recommended') return Boolean(m.isRecommended)
-      if (c.id === 'local') return m.type === 'local' || m.providerId === 'local' || m.providerId === 'ollama'
-      if (c.id === 'cloud') return m.type === 'cloud'
       if (c.id === 'fast') return m.capabilities.includes('Fast') || m.speed === 'fast'
       if (c.id === 'reasoning') return m.capabilities.includes('Reasoning') || /o1|o3|r1|reason|think|grok-3/i.test(m.id)
       if (c.id === 'coding') return m.capabilities.includes('Coding') || /code|coder/i.test(m.id)

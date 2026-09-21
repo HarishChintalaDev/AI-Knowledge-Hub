@@ -138,6 +138,6 @@ class ModelPreference(Base):
     __table_args__ = (UniqueConstraint("user_id"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True)
-    provider: Mapped[str] = mapped_column(String(40), default="local")
-    model: Mapped[str] = mapped_column(String(180), default="extractive-grounded-v1")
+    provider: Mapped[str] = mapped_column(String(40), default="openai")
+    model: Mapped[str] = mapped_column(String(180), default="gpt-4o-mini")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

@@ -190,14 +190,8 @@ async def send_message(
                     yield f"data: {json.dumps({'type': 'delta', 'content': token})}\n\n"
             except Exception as exc:
                 logger.exception("Chat generation failed: %s", exc)
-                if runtime.provider != "local" and results and not parts:
-                    used_runtime = ModelRuntime("local", "extractive-grounded-v1")
-                    yield f"data: {json.dumps({'type': 'model', 'model': used_runtime.label, 'fallback': True})}\n\n"
-                    async for token in stream_answer(payload.content, results, history, used_runtime):
-                        parts.append(token)
-                        yield f"data: {json.dumps({'type': 'delta', 'content': token})}\n\n"
-                elif not parts:
-                    failure = "I couldn't complete this answer right now. Please try again."
+                if not parts:
+                    failure = "The AI provider could not complete this response. Please check your API key, rate limits, or quota in Model Settings."
                     parts.append(failure)
                     yield f"data: {json.dumps({'type': 'delta', 'content': failure})}\n\n"
             finally:

@@ -41,10 +41,11 @@ START_RAG_SYSTEM.bat
 - **Multi-Format Document Chat**: Upload and search across PDF (with page tracking), DOCX (with section tracking), TXT, Markdown, and CSV files.
 - **Accurate & Grounded Citations**: Answers cite exact document excerpts with clickable, expandable verification cards. If evidence is absent, the system safely refuses rather than hallucinating.
 - **Workspaces & Collaboration**: Private personal workspaces and shared organization workspaces with role-based access (Owner, Admin, Member).
-- **Universal Model Compatibility**:
-  - **Zero-Key Mode (Default)**: Fully offline local feature hashing and extractive grounded answering without sending data to any external service or needing an API key.
-  - **Local Ollama**: Auto-detects locally running Ollama models (e.g., `qwen2.5`, `llama3.2`, `mistral`).
-  - **Hosted Cloud Providers**: Connect directly in the UI to OpenAI, Google Gemini, Groq, xAI, OpenRouter, or any OpenAI-compatible custom API endpoint.
+- **Cloud & Custom LLM Architecture**:
+  - **Direct Cloud API Integrations**: Connect directly to leading frontier models: **OpenAI** (GPT-4o, GPT-4o-mini), **Anthropic** (Claude 3.5 Sonnet, Claude 3.5 Haiku), **Google Gemini** (Gemini 2.5 Flash, 1.5 Pro), **Groq** (ultra-fast Llama 3.3 70B), **DeepSeek** (V3, R1), **Moonshot Kimi**, **xAI** (Grok), and **OpenRouter**.
+  - **Interactive In-App Model Selector & Key Manager**: Securely input and switch API keys per-user in the web UI with live connectivity feedback, free-tier direct links, and graceful unconfigured guidance.
+  - **Custom OpenAI-Compatible Endpoints**: Connect any enterprise or hosted inference server (vLLM, LiteLLM, private proxies, Together AI) via custom base URLs and headers.
+  - **Zero-Dependency Document Embeddings**: Ingests and vectorizes documents instantly out of the box using high-speed local feature hashing or cloud embeddings.
 - **Enterprise Storage & Portability**: Runs with high-performance PostgreSQL (pgvector) in Docker or zero-dependency SQLite locally.
 
 ---
@@ -111,23 +112,24 @@ docker compose up --build
 
 ## 🤖 AI Provider Configuration
 
-AI Knowledge Hub is **local-first** and functional immediately upon launch:
-- **Default zero-key mode**: Uses local deterministic embeddings and an extractive answering pipeline.
-- **Ollama**: If Ollama is running on your machine, it is detected and configured automatically.
-- **In-App Management**: Click **AI model** in the Chat header to connect providers, enter encrypted API keys, and refresh available model catalogs directly inside the browser.
+AI Knowledge Hub is built for modern web deployment with a **100% cloud & API-based LLM architecture**. There are **no local LLM runtimes or heavy GPU dependencies** required on your host or server.
 
-You can also pre-configure providers via the `.env` file:
+### How to Configure AI Models:
+1. **Direct In-App Setup (Recommended)**: Click the **Model Selector** dropdown in the chat header or navigate to **Providers** in the menu. Enter your API key for any supported provider and click **Save & Connect**.
+   - *Quick Start Tip:* Providers like **Google Gemini** (via Google AI Studio) and **Groq Cloud** offer generous free tiers with instant key generation.
+2. **Environment Variables (`.env`)**: Pre-configure default keys on server startup so users can start chatting immediately without entering keys:
 
-| Provider | Required `.env` Variables | Example Model |
-|---|---|---|
-| **Built-in Local** | `LLM_PROVIDER=local` | `extractive-grounded-v1` |
-| **Ollama** | `LLM_PROVIDER=ollama`, `OLLAMA_BASE_URL=http://localhost:11434` | `qwen2.5:7b`, `llama3.2:3b` |
-| **OpenAI** | `LLM_PROVIDER=openai`, `OPENAI_API_KEY=sk-...` | `gpt-4.1-mini`, `gpt-4o` |
-| **Google Gemini** | `LLM_PROVIDER=gemini`, `GEMINI_API_KEY=AIza...` | `gemini-2.5-flash`, `gemini-1.5-pro` |
-| **Groq** | `LLM_PROVIDER=groq`, `GROQ_API_KEY=gsk_...` | `llama-3.3-70b-versatile` |
-| **xAI** | `LLM_PROVIDER=xai`, `XAI_API_KEY=xai-...` | `grok-2` |
-| **OpenRouter** | `LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY=sk-or-...` | `anthropic/claude-3.5-sonnet` |
-| **Custom OpenAI API** | `LLM_PROVIDER=custom`, `CUSTOM_BASE_URL=...`, `CUSTOM_API_KEY=...` | Any model ID |
+| Provider | Required `.env` Variables | Default / Recommended Models | Free Tier Available? |
+|---|---|---|---|
+| **OpenAI** | `LLM_PROVIDER=openai`<br>`OPENAI_API_KEY=sk-...` | `gpt-4o-mini`, `gpt-4o` | Pay-as-you-go |
+| **Anthropic** | `LLM_PROVIDER=anthropic`<br>`ANTHROPIC_API_KEY=sk-ant-...` | `claude-3-5-sonnet-latest`, `claude-3-5-haiku-latest` | Pay-as-you-go |
+| **Google Gemini** | `LLM_PROVIDER=gemini`<br>`GEMINI_API_KEY=AIza...` | `gemini-2.5-flash`, `gemini-1.5-pro` | ✅ Yes (Google AI Studio) |
+| **Groq (Ultra-Fast Llama)** | `LLM_PROVIDER=groq`<br>`GROQ_API_KEY=gsk_...` | `llama-3.3-70b-versatile`, `llama-3.1-8b-instant` | ✅ Yes (Groq Cloud) |
+| **DeepSeek** | `LLM_PROVIDER=deepseek`<br>`DEEPSEEK_API_KEY=sk-...` | `deepseek-chat`, `deepseek-reasoner` | Ultra low-cost API |
+| **Moonshot Kimi** | `LLM_PROVIDER=kimi`<br>`KIMI_API_KEY=sk-...` | `moonshot-v1-8k`, `moonshot-v1-32k` | Pay-as-you-go |
+| **xAI** | `LLM_PROVIDER=xai`<br>`XAI_API_KEY=xai-...` | `grok-2-latest`, `grok-beta` | Pay-as-you-go |
+| **OpenRouter** | `LLM_PROVIDER=openrouter`<br>`OPENROUTER_API_KEY=sk-or-...` | `meta-llama/llama-3.3-70b-instruct`, `anthropic/claude-3.5-sonnet` | Aggregated / Pay-as-you-go |
+| **Custom OpenAI API** | `LLM_PROVIDER=custom`<br>`CUSTOM_BASE_URL=...`<br>`CUSTOM_API_KEY=...` | Any model ID (vLLM, LiteLLM, enterprise proxy) | Self-hosted / Custom |
 
 ---
 
