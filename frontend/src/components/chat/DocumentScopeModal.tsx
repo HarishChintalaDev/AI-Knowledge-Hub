@@ -61,7 +61,7 @@ export default function DocumentScopeModal({
         )}
 
         {/* Search & Actions */}
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
           <div className="relative flex-1">
             <Search size={14} className="absolute left-3 top-2.5 text-slate-400" aria-hidden="true" />
             <input
@@ -73,7 +73,7 @@ export default function DocumentScopeModal({
             />
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 text-xs">
+          <div className="flex items-center justify-end gap-2 shrink-0 text-xs">
             <button
               type="button"
               onClick={onSelectAll}
@@ -136,7 +136,7 @@ export default function DocumentScopeModal({
               : 'All files (queries entire library)'}
           </span>
 
-          <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
+          <div className="flex flex-wrap-reverse sm:flex-nowrap items-center justify-end gap-2 w-full sm:w-auto">
             <Button
               type="button"
               variant="secondary"

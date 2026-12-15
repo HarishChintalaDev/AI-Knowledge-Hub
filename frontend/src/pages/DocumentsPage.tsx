@@ -1,10 +1,12 @@
 import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
-  Archive,
   CheckCircle2,
   Clock3,
   File,
+  FileCode,
+  FileJson,
+  FileSpreadsheet,
   FileText,
   Folder,
   LoaderCircle,
@@ -23,22 +25,71 @@ import Card from '../components/ui/Card'
 import { formatBytes, formatDate } from '../lib/utils'
 import type { DocumentItem, Workspace } from '../types'
 
-const SUPPORTED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.md', '.csv', '.zip']
+const SUPPORTED_EXTENSIONS = [
+  // Spreadsheets
+  '.xlsx', '.xls', '.xlsm', '.xltx', '.csv', '.tsv',
+  // Documents & Presentations
+  '.pdf', '.docx', '.pptx',
+  // Documentation & Text
+  '.txt', '.md', '.markdown', '.rst', '.log', '.rtf', '.org',
+  // Data & Config
+  '.json', '.jsonl', '.xml', '.yaml', '.yml', '.toml', '.ini', '.env', '.sql', '.html', '.htm',
+  // Source Code & Scripts
+  '.py', '.js', '.jsx', '.ts', '.tsx', '.java', '.c', '.cpp', '.h', '.hpp',
+  '.cs', '.go', '.rs', '.php', '.rb', '.sh', '.bat', '.ps1', '.cmd', '.r',
+  '.swift', '.kt', '.scala', '.css', '.scss', '.less', '.graphql', '.proto',
+  // Archives
+  '.zip',
+]
+
+const DISALLOWED_BINARY = [
+  '.exe', '.dll', '.so', '.dylib', '.bin', '.iso', '.img',
+  '.mp3', '.mp4', '.avi', '.mov', '.mkv', '.wav', '.flac',
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', '.svg',
+  '.tar', '.gz', '.7z', '.rar', '.bz2',
+]
 
 function isSupportedFile(name: string): boolean {
   const lower = name.toLowerCase()
   if (lower.startsWith('.') || lower.startsWith('~$') || lower === 'thumbs.db') return false
-  return SUPPORTED_EXTENSIONS.some((ext) => lower.endsWith(ext))
+  if (DISALLOWED_BINARY.some((ext) => lower.endsWith(ext))) return false
+  if (SUPPORTED_EXTENSIONS.some((ext) => lower.endsWith(ext))) return true
+  // Allow dynamic text files with any custom extension
+  return true
+}
+
+function getFileIcon(name: string) {
+  const ext = (name.split('.').pop() || '').toLowerCase()
+  if (['xlsx', 'xls', 'xlsm', 'xltx', 'csv', 'tsv'].includes(ext)) {
+    return <FileSpreadsheet size={16} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+  }
+  if (['json', 'jsonl', 'xml', 'yaml', 'yml', 'toml'].includes(ext)) {
+    return <FileJson size={16} className="text-amber-600 dark:text-amber-400" aria-hidden="true" />
+  }
+  if (['py', 'js', 'jsx', 'ts', 'tsx', 'java', 'c', 'cpp', 'cs', 'go', 'rs', 'php', 'rb', 'sh', 'bat', 'ps1', 'sql', 'html', 'css'].includes(ext)) {
+    return <FileCode size={16} className="text-sky-600 dark:text-sky-400" aria-hidden="true" />
+  }
+  return <FileText size={16} className="text-slate-500 dark:text-slate-400" aria-hidden="true" />
+}
+
+interface DropFileSystemEntry {
+  isFile: boolean
+  isDirectory: boolean
+  name: string
+  file?: (success: (file: File) => void, error?: () => void) => void
+  createReader?: () => {
+    readEntries: (success: (entries: DropFileSystemEntry[]) => void, error?: () => void) => void
+  }
 }
 
 async function extractFilesFromDataTransfer(dataTransfer: DataTransfer): Promise<File[]> {
   const items = Array.from(dataTransfer.items || [])
   const results: File[] = []
 
-  const readEntry = async (entry: any): Promise<void> => {
-    if (entry.isFile) {
+  const readEntry = async (entry: DropFileSystemEntry): Promise<void> => {
+    if (entry.isFile && entry.file) {
       await new Promise<void>((resolve) => {
-        entry.file(
+        entry.file?.(
           (f: File) => {
             if (isSupportedFile(f.name)) results.push(f)
             resolve()
@@ -46,13 +97,13 @@ async function extractFilesFromDataTransfer(dataTransfer: DataTransfer): Promise
           () => resolve()
         )
       })
-    } else if (entry.isDirectory) {
+    } else if (entry.isDirectory && entry.createReader) {
       if (entry.name.startsWith('.') || entry.name === 'node_modules') return
       const reader = entry.createReader()
       const readBatch = async (): Promise<void> => {
-        const batch: any[] = await new Promise((resolve) => {
+        const batch: DropFileSystemEntry[] = await new Promise((resolve) => {
           reader.readEntries(
-            (entries: any[]) => resolve(entries || []),
+            (entries: DropFileSystemEntry[]) => resolve(entries || []),
             () => resolve([])
           )
         })
@@ -67,9 +118,10 @@ async function extractFilesFromDataTransfer(dataTransfer: DataTransfer): Promise
     }
   }
 
-  if (items.length && typeof items[0].webkitGetAsEntry === 'function') {
+  const firstItem = items[0] as (DataTransferItem & { webkitGetAsEntry?: () => DropFileSystemEntry | null }) | undefined
+  if (items.length && typeof firstItem?.webkitGetAsEntry === 'function') {
     for (const item of items) {
-      const entry = item.webkitGetAsEntry()
+      const entry = (item as DataTransferItem & { webkitGetAsEntry?: () => DropFileSystemEntry | null }).webkitGetAsEntry?.()
       if (entry) await readEntry(entry)
     }
   } else if (dataTransfer.files?.length) {
@@ -127,7 +179,7 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
   const upload = async (files: FileList | File[]) => {
     const selected = Array.from(files).filter((f) => isSupportedFile(f.name))
     if (!selected.length) {
-      setError('No supported files (.pdf, .docx, .txt, .md, .csv, .zip) found.')
+      setError('No indexable files found. Supported formats include PDF, Word, Excel (.xlsx, .xls), CSV, TSV, PowerPoint, JSON, Markdown, Code, and ZIP archives.')
       return
     }
 
@@ -189,6 +241,15 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
     }
   }
 
+  const handleRetryDocument = async (docId: string) => {
+    try {
+      await api.retryDocument(docId)
+      await load()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Retry failed.')
+    }
+  }
+
   const handleConfirmDelete = async () => {
     if (!docToDelete) return
     setDeletingDoc(true)
@@ -224,7 +285,7 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
             size="sm"
@@ -283,11 +344,25 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
         <Card variant="default">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Processing / Indexing</span>
-            <span className="grid h-8 w-8 place-items-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
-              <LoaderCircle size={16} className={indexing ? 'animate-spin' : ''} aria-hidden="true" />
+            <span
+              className={`grid h-8 w-8 place-items-center rounded-xl transition-colors ${
+                indexing > 0
+                  ? 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400'
+                  : 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500'
+              }`}
+            >
+              {indexing > 0 ? (
+                <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Clock3 size={16} aria-hidden="true" />
+              )}
             </span>
           </div>
-          <div className="mt-3 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <div
+            className={`mt-3 text-2xl font-bold tracking-tight ${
+              indexing > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-900 dark:text-white'
+            }`}
+          >
             {indexing}
           </div>
         </Card>
@@ -325,8 +400,77 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
           </div>
         </div>
 
-        {/* Data Table */}
-        <div className="overflow-x-auto">
+        {/* Mobile Card View (< sm) */}
+        <div className="divide-y divide-slate-100 dark:divide-slate-800/60 sm:hidden">
+          {loading ? (
+            <div className="py-12 text-center">
+              <LoaderCircle className="mx-auto h-6 w-6 animate-spin text-emerald-600" aria-hidden="true" />
+              <span className="mt-2 block text-xs text-slate-400">Loading documents...</span>
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="px-4 py-12 text-center text-xs text-slate-400 dark:text-slate-500">
+              {documents.length
+                ? 'No files match your search query.'
+                : 'No documents yet. Click "Upload files" to start grounding your assistant.'}
+            </div>
+          ) : (
+            filtered.map((doc) => (
+              <div key={doc.id} className="space-y-2.5 p-4 text-xs">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                      {getFileIcon(doc.name)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium text-slate-800 dark:text-slate-200" title={doc.name}>
+                        {doc.name}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                        <DocumentStatusBadge status={doc.status} />
+                        <span>{formatBytes(doc.size_bytes)}</span>
+                        <span>· {doc.chunk_count || '0'} chunks</span>
+                      </div>
+                      {doc.error && (
+                        <div className="mt-1 break-words text-[11px] text-rose-500 dark:text-rose-400">
+                          {doc.error}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {doc.status === 'failed' && (
+                      <button
+                        type="button"
+                        className="icon-btn hover:text-emerald-600 dark:hover:text-emerald-400"
+                        onClick={() => void handleRetryDocument(doc.id)}
+                        title="Retry indexing"
+                        aria-label="Retry indexing"
+                      >
+                        <RefreshCw size={14} aria-hidden="true" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="icon-btn hover:text-rose-600 dark:hover:text-rose-400"
+                      onClick={() => setDocToDelete(doc)}
+                      title="Delete document"
+                      aria-label="Delete document"
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+                <div className="text-[10px] text-slate-400 dark:text-slate-500">
+                  Uploaded {formatDate(doc.created_at)}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop & Tablet Data Table (>= sm) */}
+        <div className="hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[680px] text-left">
             <thead>
               <tr className="border-b border-slate-200/80 bg-slate-50/50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800/80 dark:bg-slate-900/30 dark:text-slate-400">
@@ -363,7 +507,7 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
                         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                          <FileText size={16} aria-hidden="true" />
+                          {getFileIcon(doc.name)}
                         </span>
                         <div className="min-w-0 max-w-xs sm:max-w-md">
                           <div className="truncate font-medium text-slate-800 dark:text-slate-200" title={doc.name}>
@@ -403,10 +547,7 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
                           <button
                             type="button"
                             className="icon-btn hover:text-emerald-600 dark:hover:text-emerald-400"
-                            onClick={async () => {
-                              await api.retryDocument(doc.id)
-                              await load()
-                            }}
+                            onClick={() => void handleRetryDocument(doc.id)}
                             title="Retry indexing"
                             aria-label="Retry indexing"
                           >
@@ -436,7 +577,7 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
       <Modal
         isOpen={modal}
         title="Upload knowledge documents"
-        description="Supported formats: PDF, DOCX, TXT, MD, CSV, or ZIP folder archive (up to 25 MB per file). Folders and archives are automatically extracted and indexed."
+        description="Supported formats: PDF, Word, Excel (.xlsx, .xls), CSV, TSV, PowerPoint (.pptx), JSON, Markdown, Code, or ZIP folder archive (up to 25 MB per file). Folders and archives are automatically extracted and indexed."
         onClose={() => { if (!uploading) setModal(false) }}
         busy={uploading}
         size="md"
@@ -455,7 +596,7 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
             if (files.length) {
               void upload(files)
             } else {
-              setError('No supported files (.pdf, .docx, .txt, .md, .csv, .zip) found in dropped item.')
+              setError('No supported files found in dropped item.')
             }
           }}
           className={`flex min-h-[240px] flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center transition-all ${
@@ -524,7 +665,7 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
 
               {/* Supported formats chips */}
               <div className="mt-3.5 flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                {['PDF', 'DOCX', 'TXT', 'MD', 'CSV', 'ZIP'].map((fmt) => (
+                {['PDF', 'DOCX', 'EXCEL (.xlsx, .xls)', 'CSV / TSV', 'PPTX', 'TXT / MD', 'JSON / CODE', 'ZIP ARCHIVE'].map((fmt) => (
                   <span
                     key={fmt}
                     className="rounded-md border border-slate-200/80 bg-slate-100/80 px-2 py-0.5 tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-300"
@@ -538,7 +679,7 @@ export default function DocumentsPage({ workspace }: { workspace: Workspace }) {
                 ref={fileInputRef}
                 type="file"
                 multiple
-                accept=".pdf,.docx,.txt,.md,.csv,.zip"
+                accept=".pdf,.docx,.pptx,.xlsx,.xls,.xlsm,.csv,.tsv,.txt,.md,.markdown,.json,.jsonl,.xml,.yaml,.yml,.toml,.sql,.html,.htm,.py,.js,.ts,.tsx,.jsx,.zip,text/*"
                 className="hidden"
                 onChange={(e: ChangeEvent<HTMLInputElement>) => {
                   if (e.target.files?.length) {

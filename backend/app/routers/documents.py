@@ -18,7 +18,40 @@ from ..services.ingestion import ingest_document
 
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
-ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md", ".csv"}
+# Comprehensive list of indexable document, spreadsheet, and data formats
+ALLOWED_EXTENSIONS = {
+    # Documents & Presentations
+    ".pdf", ".docx", ".pptx",
+    # Spreadsheets
+    ".xlsx", ".xls", ".xlsm", ".xltx", ".csv", ".tsv",
+    # Documentation & Text
+    ".txt", ".md", ".markdown", ".rst", ".log", ".rtf", ".org",
+    # Structured Data & Config
+    ".json", ".jsonl", ".xml", ".yaml", ".yml", ".toml", ".ini", ".env", ".sql", ".html", ".htm",
+    # Source Code & Scripts
+    ".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".c", ".cpp", ".h", ".hpp",
+    ".cs", ".go", ".rs", ".php", ".rb", ".sh", ".bat", ".ps1", ".cmd", ".r",
+    ".swift", ".kt", ".scala", ".css", ".scss", ".less", ".graphql", ".proto",
+}
+
+DISALLOWED_BINARY_EXTENSIONS = {
+    ".exe", ".dll", ".so", ".dylib", ".bin", ".iso", ".img",
+    ".mp3", ".mp4", ".avi", ".mov", ".mkv", ".wav", ".flac",
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".svg",
+    ".tar", ".gz", ".7z", ".rar", ".bz2",
+}
+
+
+def _is_text_content(sample: bytes) -> bool:
+    if not sample:
+        return True
+    if b"\x00" in sample:
+        if sample.startswith((b"\xff\xfe", b"\xfe\xff")):
+            return True
+        return False
+    text_chars = bytearray({7, 8, 9, 10, 12, 13, 27} | set(range(0x20, 0x100)) - {0x7F})
+    non_text = sum(1 for byte in sample if byte not in text_chars)
+    return (non_text / max(len(sample), 1)) < 0.20
 
 
 @router.get("", response_model=list[DocumentOut])
@@ -46,13 +79,34 @@ async def upload_document(
     await require_membership(db, user.id, workspace_id)
     original_name = Path(file.filename or "document").name
     extension = Path(original_name).suffix.lower()
-    if extension not in ALLOWED_EXTENSIONS:
-        raise HTTPException(status_code=415, detail="Upload a PDF, DOCX, TXT, MD, or CSV file")
+
+    if extension == ".zip":
+        raise HTTPException(
+            status_code=400,
+            detail="To upload a .zip archive and automatically unpack its files, please use the ZIP upload button.",
+        )
+
+    if extension in DISALLOWED_BINARY_EXTENSIONS:
+        raise HTTPException(
+            status_code=415,
+            detail=f"Binary file format '{extension}' is not indexable. Supported formats include PDF, Word (.docx), "
+            "Excel (.xlsx, .xls, .xlsm), CSV, TSV, PowerPoint (.pptx), JSON, XML, HTML, Markdown, and text/code files.",
+        )
+
     content = await file.read(settings.max_upload_mb * 1024 * 1024 + 1)
     if not content:
         raise HTTPException(status_code=400, detail="The uploaded file is empty")
     if len(content) > settings.max_upload_mb * 1024 * 1024:
         raise HTTPException(status_code=413, detail=f"Files must be {settings.max_upload_mb} MB or smaller")
+
+    # Dynamic format check: if not a recognized extension, ensure content is readable text
+    if extension not in ALLOWED_EXTENSIONS and not _is_text_content(content[:4096]):
+        raise HTTPException(
+            status_code=415,
+            detail=f"Unsupported file format '{extension}'. Supported formats include PDF, Word (.docx), "
+            "Excel (.xlsx, .xls, .xlsm), CSV, TSV, PowerPoint (.pptx), JSON, XML, HTML, Markdown, and readable text/code files.",
+        )
+
     safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(original_name).stem)[:80] or "document"
     path = settings.upload_dir / f"{uuid.uuid4().hex}-{safe_stem}{extension}"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -109,13 +163,17 @@ async def upload_zip_archive(
             continue
 
         ext = Path(norm_path).suffix.lower()
-        if ext not in ALLOWED_EXTENSIONS:
+        if ext in DISALLOWED_BINARY_EXTENSIONS:
             continue
 
         file_bytes = archive.read(member)
         if not file_bytes:
             continue
         if len(file_bytes) > settings.max_upload_mb * 1024 * 1024:
+            continue
+
+        # Dynamic check for text files if extension is unknown
+        if ext not in ALLOWED_EXTENSIONS and not _is_text_content(file_bytes[:4096]):
             continue
 
         safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(norm_path).stem)[:80] or "document"

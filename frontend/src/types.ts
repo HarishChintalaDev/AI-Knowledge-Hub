@@ -3,6 +3,8 @@ export type View = 'chat' | 'documents' | 'admin' | 'models'
 
 export interface User { id: string; name: string; email: string; is_active: boolean }
 export interface AuthResponse { access_token: string; token_type: string; user: User }
+export interface SSOLookupResult { exists: boolean; domain: string; organization_name: string | null; member_count: number }
+export interface GoogleAuthPayload { credential?: string; email?: string; name?: string; picture?: string }
 export interface Workspace {
   id: string; name: string; slug: string; allowed_domain: string | null
   is_personal: boolean; role: Role; member_count: number

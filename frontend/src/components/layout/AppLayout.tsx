@@ -20,6 +20,7 @@ export interface AppLayoutProps {
   onWorkspaceCreated: () => Promise<void>
   onSelectConversation: (id: string) => void
   onNewChat: () => void
+  onRenameConversation?: (id: string, title: string) => Promise<void>
   onDeleteConversation: (id: string) => void
   onDeleteAllConversations?: () => Promise<void>
   onTogglePin: (id: string) => void
@@ -42,6 +43,7 @@ export default function AppLayout({
   onWorkspaceCreated,
   onSelectConversation,
   onNewChat,
+  onRenameConversation,
   onDeleteConversation,
   onDeleteAllConversations,
   onTogglePin,
@@ -68,6 +70,7 @@ export default function AppLayout({
         onWorkspaceCreated={onWorkspaceCreated}
         onSelectConversation={onSelectConversation}
         onNewChat={onNewChat}
+        onRenameConversation={onRenameConversation}
         onDeleteConversation={onDeleteConversation}
         onDeleteAllConversations={onDeleteAllConversations}
         onTogglePin={onTogglePin}

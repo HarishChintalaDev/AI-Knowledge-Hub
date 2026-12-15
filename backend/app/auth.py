@@ -70,3 +70,10 @@ async def require_admin(db: AsyncSession, user_id: str, workspace_id: str) -> Me
         raise HTTPException(status_code=403, detail="Workspace admin access required")
     return membership
 
+
+async def require_owner(db: AsyncSession, user_id: str, workspace_id: str) -> Membership:
+    membership = await require_membership(db, user_id, workspace_id)
+    if membership.role != Role.owner:
+        raise HTTPException(status_code=403, detail="Workspace owner access required")
+    return membership
+

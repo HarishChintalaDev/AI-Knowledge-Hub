@@ -34,6 +34,29 @@ class AuthResponse(BaseModel):
     user: UserOut
 
 
+class GoogleAuthRequest(BaseModel):
+    credential: str | None = None
+    email: EmailStr | None = None
+    name: str | None = None
+    picture: str | None = None
+
+
+class SSOLookupRequest(BaseModel):
+    domain_or_email: str = Field(min_length=3, max_length=255)
+
+
+class SSOLookupResponse(BaseModel):
+    exists: bool
+    domain: str
+    organization_name: str | None = None
+    member_count: int = 0
+
+
+class SSOLoginRequest(BaseModel):
+    email: EmailStr
+    name: str | None = None
+
+
 class WorkspaceCreate(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     allowed_domain: str | None = None
@@ -104,7 +127,8 @@ class ConversationCreate(BaseModel):
 
 
 class ConversationUpdate(BaseModel):
-    document_ids: list[str] = Field(default_factory=list)
+    document_ids: list[str] | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=180)
 
 
 class ConversationOut(ORMModel):

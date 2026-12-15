@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, ChevronDown, Info, LoaderCircle, Plus, Sparkles } from 'lucide-react'
+import { AlertCircle, ChevronDown, Info, LoaderCircle, Maximize2, Plus, Sparkles } from 'lucide-react'
 import { api, streamMessage } from '../lib/api'
 import type { Citation, Conversation, DocumentItem, Message, Provider, View, Workspace } from '../types'
 import type { ModelCatalogState } from '../lib/useModelCatalog'
@@ -9,6 +9,7 @@ import ChatMessageItem from '../components/chat/ChatMessageItem'
 import ChatEmptyState from '../components/chat/ChatEmptyState'
 import DocumentScopeModal from '../components/chat/DocumentScopeModal'
 import SourceExcerpts from '../components/chat/SourceExcerpts'
+import ModelSelector from '../components/ModelSelector'
 
 export interface ChatPageProps {
   workspace: Workspace
@@ -17,6 +18,7 @@ export interface ChatPageProps {
   onProviderChange?: (provider: Provider) => void
   onNavigate?: (view: View) => void
   currentConversationId: string | null
+  currentConversationTitle?: string
   onSelectConversation: (id: string | null) => void
   onConversationsUpdated: () => Promise<unknown> | void
 }
@@ -27,6 +29,7 @@ export default function ChatPage({
   catalogState,
   onNavigate,
   currentConversationId,
+  currentConversationTitle,
   onSelectConversation,
   onConversationsUpdated,
 }: ChatPageProps) {
@@ -38,6 +41,32 @@ export default function ChatPage({
   const [creating, setCreating] = useState(false)
   const [input, setInput] = useState('')
   const [newOpen, setNewOpen] = useState(false)
+  type ChatWidthMode = 'wide' | 'full' | 'compact'
+  const [widthMode, setWidthMode] = useState<ChatWidthMode>(() => {
+    try {
+      const saved = localStorage.getItem('ai_chat_width_mode')
+      if (saved === 'compact' || saved === 'full' || saved === 'wide') return saved
+    } catch {
+      // ignore
+    }
+    return 'wide'
+  })
+
+  const updateWidthMode = (mode: ChatWidthMode) => {
+    setWidthMode(mode)
+    try {
+      localStorage.setItem('ai_chat_width_mode', mode)
+    } catch {
+      // ignore
+    }
+  }
+
+  const chatWidthClass =
+    widthMode === 'full'
+      ? 'w-full max-w-full px-2 sm:px-6 xl:px-8'
+      : widthMode === 'compact'
+      ? 'mx-auto w-full max-w-3xl'
+      : 'mx-auto w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl'
   const [selectedDocs, setSelectedDocs] = useState<string[]>([])
   const [error, setError] = useState('')
   const [documentError, setDocumentError] = useState('')
@@ -53,13 +82,30 @@ export default function ChatPage({
   const busy = useRef(false)
   const mounted = useRef(true)
   const localConversation = useRef<Conversation | null>(null)
+  const streamAbortRef = useRef<AbortController | null>(null)
   activeId.current = currentConversationId
 
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
+      streamAbortRef.current?.abort()
     }
+  }, [])
+
+  useEffect(() => {
+    const syncWidthPref = () => {
+      try {
+        const saved = localStorage.getItem('ai_chat_width_mode')
+        if (saved === 'compact' || saved === 'full' || saved === 'wide') {
+          setWidthMode(saved)
+        }
+      } catch {
+        // ignore
+      }
+    }
+    window.addEventListener('rag:preferences-changed', syncWidthPref)
+    return () => window.removeEventListener('rag:preferences-changed', syncWidthPref)
   }, [])
 
   // Load workspace documents
@@ -163,6 +209,20 @@ export default function ChatPage({
     : readyDocuments.length > 0
     ? `All files (${readyDocuments.length})`
     : 'All files'
+
+  const openScopeModal = () => {
+    setScopeError('')
+    if (
+      current?.document_ids &&
+      current.document_ids.length > 0 &&
+      current.document_ids.length < readyDocuments.length
+    ) {
+      setSelectedDocs(current.document_ids)
+    } else {
+      setSelectedDocs(readyDocuments.map((d) => d.id))
+    }
+    setNewOpen(true)
+  }
 
   const refreshHistory = async () => {
     try {
@@ -276,6 +336,9 @@ export default function ChatPage({
       setCreating(false)
       followMessages.current = true
 
+      const controller = new AbortController()
+      streamAbortRef.current = controller
+
       await streamMessage(conversationId, content, (event) => {
         if (!mounted.current || !assistantMessage) return
         if (event.type === 'metadata') {
@@ -304,7 +367,7 @@ export default function ChatPage({
                 messages: messages.map((m, i) => (i === index ? updated : m)),
               }
         })
-      })
+      }, controller.signal)
 
       if (mounted.current) {
         try {
@@ -318,6 +381,12 @@ export default function ChatPage({
         await refreshHistory()
       }
     } catch (reason) {
+      if (reason instanceof DOMException && reason.name === 'AbortError') {
+        if (mounted.current) {
+          await refreshHistory()
+        }
+        return
+      }
       if (
         mounted.current &&
         (activeId.current === conversation?.id || activeId.current === startedFromId)
@@ -342,12 +411,17 @@ export default function ChatPage({
         }
       }
     } finally {
+      streamAbortRef.current = null
       busy.current = false
       if (mounted.current) {
         setCreating(false)
         setSendingId(null)
       }
     }
+  }
+
+  const handleStopGenerating = () => {
+    streamAbortRef.current?.abort()
   }
 
   const useAsDraft = (text: string) => setInput(text)
@@ -374,37 +448,89 @@ export default function ChatPage({
         isSpecificScope={isSpecificScope}
         onNavigateToDocuments={() => onNavigate?.('documents')}
         onOpenModelSettings={() => onNavigate?.('models')}
-        onOpenScopeModal={() => {
-          setScopeError('')
-          setNewOpen(true)
-        }}
+        onOpenScopeModal={openScopeModal}
       />
 
       {/* Main Conversation Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Chat Header */}
-        <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 px-4 dark:border-slate-800/80 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="hidden h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 sm:grid border border-emerald-100 dark:border-emerald-900/40">
-              <Sparkles size={18} aria-hidden="true" />
+        <header className="flex min-h-[52px] shrink-0 items-center justify-between gap-2 sm:gap-3 border-b border-slate-200/80 px-3 py-2 dark:border-slate-800/80 sm:h-14 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <span className="hidden h-8 w-8 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 sm:grid border border-emerald-100 dark:border-emerald-900/40">
+              <Sparkles size={16} aria-hidden="true" />
             </span>
             <div className="min-w-0">
               <h1 className="truncate text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
-                {current?.title || 'Knowledge Assistant'}
+                {currentConversationTitle || current?.title || 'Knowledge Assistant'}
               </h1>
-              <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+              <p className="truncate text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
                 {scopeLabel} · {scopedDocuments.length} ready source{scopedDocuments.length === 1 ? '' : 's'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {catalogState && (
+              <div className="xl:hidden">
+                <ModelSelector
+                  active={provider}
+                  catalogState={catalogState}
+                  compact={true}
+                  onOpenSettings={() => onNavigate?.('models')}
+                />
+              </div>
+            )}
+
+            {/* Viewport Width Control (Desktop/Tablet only where width modes apply) */}
+            <div className="hidden md:flex items-center rounded-xl border border-slate-200/80 bg-slate-50/80 p-0.5 dark:border-slate-800/80 dark:bg-slate-900/60 shadow-sm">
+              <button
+                type="button"
+                onClick={() => updateWidthMode('compact')}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                  widthMode === 'compact'
+                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+                title="Standard centered view (768px)"
+                aria-label="Standard view"
+              >
+                Standard
+              </button>
+              <button
+                type="button"
+                onClick={() => updateWidthMode('wide')}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                  widthMode === 'wide'
+                    ? 'bg-white text-emerald-700 shadow-sm dark:bg-slate-800 dark:text-emerald-400 font-semibold'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+                title="Spacious wide view (1280px)"
+                aria-label="Wide view"
+              >
+                Wide
+              </button>
+              <button
+                type="button"
+                onClick={() => updateWidthMode('full')}
+                className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                  widthMode === 'full'
+                    ? 'bg-white text-emerald-700 shadow-sm dark:bg-slate-800 dark:text-emerald-400 font-semibold'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+                title="Full-screen width (100% space)"
+                aria-label="Full-width view"
+              >
+                <Maximize2 size={11} className="shrink-0" />
+                <span>Full</span>
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={() => setMobileContextOpen(true)}
-              className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 xl:hidden"
-              title="View conversation knowledge sources"
-              aria-label="View sources"
+              className="grid h-9 w-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 dark:text-slate-400 dark:hover:bg-slate-800 xl:hidden"
+              title="View active model & knowledge sources"
+              aria-label="View active model and sources"
             >
               <Info size={17} aria-hidden="true" />
             </button>
@@ -412,15 +538,12 @@ export default function ChatPage({
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => {
-                setScopeError('')
-                setNewOpen(true)
-              }}
+              onClick={openScopeModal}
               disabled={blocked}
               leftIcon={<Plus size={14} aria-hidden="true" />}
             >
-              <span className="hidden sm:inline">New scoped chat</span>
-              <span className="sm:hidden">New</span>
+              <span className="hidden sm:inline">{current ? 'Filter scope' : 'New scoped chat'}</span>
+              <span className="sm:hidden">Scope</span>
             </Button>
           </div>
         </header>
@@ -443,7 +566,7 @@ export default function ChatPage({
             {(error || documentError) && (
               <div
                 role="alert"
-                className="mx-auto flex max-w-3xl items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs sm:text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
+                className={`${chatWidthClass} flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs sm:text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300 transition-all duration-150`}
               >
                 <AlertCircle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
@@ -489,7 +612,7 @@ export default function ChatPage({
                 onUpload={() => onNavigate?.('documents')}
               />
             ) : (
-              <div className="mx-auto max-w-3xl space-y-6">
+              <div className={`${chatWidthClass} space-y-6 transition-all duration-150`}>
                 {current.messages.map((msg) => (
                   <ChatMessageItem
                     key={msg.id}
@@ -528,30 +651,19 @@ export default function ChatPage({
         </div>
 
         {/* Input Bar */}
-        <div className="shrink-0 border-t border-slate-100 px-4 py-3 dark:border-slate-800/80 sm:px-6">
-          <div className="mx-auto max-w-4xl">
+        <div className="shrink-0 border-t border-slate-100 px-3 py-2.5 dark:border-slate-800/80 sm:px-6 sm:py-3">
+          <div className={`${chatWidthClass} transition-all duration-150`}>
             <ChatInput
               value={input}
               onChange={setInput}
               onSend={() => void handleSend()}
+              onStop={handleStopGenerating}
               isSending={sending || creating}
               isBusy={blocked}
               canSend={canSend}
               scopeLabel={scopeLabel}
               activeModelName={provider?.model}
-              onOpenScopeModal={() => {
-                setScopeError('')
-                if (
-                  current?.document_ids &&
-                  current.document_ids.length > 0 &&
-                  current.document_ids.length < readyDocuments.length
-                ) {
-                  setSelectedDocs(current.document_ids)
-                } else {
-                  setSelectedDocs(readyDocuments.map((d) => d.id))
-                }
-                setNewOpen(true)
-              }}
+              onOpenScopeModal={openScopeModal}
               placeholder={
                 scopedDocuments.length > 0
                   ? 'Ask anything about your documents... (type / for prompt commands)'
@@ -578,6 +690,10 @@ export default function ChatPage({
           onOpenModelSettings={() => {
             setMobileContextOpen(false)
             onNavigate?.('models')
+          }}
+          onOpenScopeModal={() => {
+            setMobileContextOpen(false)
+            openScopeModal()
           }}
           isMobileDrawer={true}
           onCloseMobileDrawer={() => setMobileContextOpen(false)}

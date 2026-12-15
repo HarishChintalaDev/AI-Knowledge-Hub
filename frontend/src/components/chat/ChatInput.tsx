@@ -14,6 +14,7 @@ import {
   Mic,
   MicOff,
   Plus,
+  Square,
   Wand2,
 } from 'lucide-react'
 import { PROMPT_COMMANDS, type PromptCommand } from '../../lib/promptCommands'
@@ -49,6 +50,7 @@ export interface ChatInputProps {
   value: string
   onChange: (value: string) => void
   onSend: () => void
+  onStop?: () => void
   isSending: boolean
   isBusy: boolean
   canSend: boolean
@@ -63,6 +65,7 @@ export default function ChatInput({
   value,
   onChange,
   onSend,
+  onStop,
   isSending,
   isBusy,
   canSend,
@@ -72,19 +75,64 @@ export default function ChatInput({
   maxLength = 12000,
   activeModelName,
 }: ChatInputProps) {
+  const formRef = useRef<HTMLFormElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const valueRef = useRef(value)
+  const onChangeRef = useRef(onChange)
+  valueRef.current = value
+  onChangeRef.current = onChange
+
   const [showCommandsMenu, setShowCommandsMenu] = useState(false)
   const [slashQuery, setSlashQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [isListening, setIsListening] = useState(false)
+  const [speechSupported, setSpeechSupported] = useState(false)
+  const [dictationEnabled, setDictationEnabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('rag_pref_enable_dictation')
+      return saved === null ? true : saved === 'true'
+    } catch {
+      return true
+    }
+  })
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
+
+  // Listen for settings preference changes
+  useEffect(() => {
+    const syncPrefs = () => {
+      try {
+        const saved = localStorage.getItem('rag_pref_enable_dictation')
+        setDictationEnabled(saved === null ? true : saved === 'true')
+      } catch {
+        // ignore
+      }
+    }
+    window.addEventListener('rag:preferences-changed', syncPrefs)
+    window.addEventListener('storage', syncPrefs)
+    return () => {
+      window.removeEventListener('rag:preferences-changed', syncPrefs)
+      window.removeEventListener('storage', syncPrefs)
+    }
+  }, [])
+
+  // Close slash commands menu on click outside
+  useEffect(() => {
+    if (!showCommandsMenu) return
+    const handleClickOutside = (e: MouseEvent) => {
+      if (formRef.current && !formRef.current.contains(e.target as Node)) {
+        setShowCommandsMenu(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [showCommandsMenu])
 
   // Auto-grow textarea height
   useEffect(() => {
     const textarea = textareaRef.current
     if (!textarea) return
     textarea.style.height = 'auto'
-    const newHeight = Math.min(Math.max(textarea.scrollHeight, 56), 220)
+    const newHeight = Math.min(Math.max(textarea.scrollHeight, 52), 220)
     textarea.style.height = `${newHeight}px`
   }, [value])
 
@@ -100,7 +148,7 @@ export default function ChatInput({
     }
   }, [value])
 
-  // Speech Recognition / Voice Dictation setup
+  // Speech Recognition / Voice Dictation setup (initialized once on mount)
   useEffect(() => {
     const speechWindow = window as unknown as {
       SpeechRecognition?: new () => SpeechRecognitionLike
@@ -109,6 +157,7 @@ export default function ChatInput({
     const SpeechRecognitionClass =
       speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition
     if (SpeechRecognitionClass) {
+      setSpeechSupported(true)
       const recognition = new SpeechRecognitionClass()
       recognition.continuous = true
       recognition.interimResults = true
@@ -120,7 +169,8 @@ export default function ChatInput({
           transcript += event.results[i][0].transcript
         }
         if (transcript) {
-          onChange(value ? `${value} ${transcript}` : transcript)
+          const current = valueRef.current
+          onChangeRef.current(current ? `${current} ${transcript}` : transcript)
         }
       }
 
@@ -133,8 +183,16 @@ export default function ChatInput({
       }
 
       recognitionRef.current = recognition
+      return () => {
+        try {
+          recognition.stop()
+        } catch {
+          // ignore
+        }
+        recognitionRef.current = null
+      }
     }
-  }, [onChange, value])
+  }, [])
 
   const toggleDictation = () => {
     if (!recognitionRef.current) return
@@ -211,7 +269,7 @@ export default function ChatInput({
     activeModelName && /o1|o3|r1|reason|think|grok-3/i.test(activeModelName)
 
   return (
-    <form onSubmit={handleSubmit} className="relative w-full max-w-4xl mx-auto">
+    <form ref={formRef} onSubmit={handleSubmit} className="relative w-full mx-auto">
       {/* Floating Slash Commands Menu */}
       {showCommandsMenu && matchingCommands.length > 0 && (
         <div className="absolute bottom-full left-0 right-0 z-40 mb-2 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl dark:border-[#30363d] dark:bg-[#1e1e1e] dark:text-slate-100 animate-in fade-in slide-in-from-bottom-2 duration-150">
@@ -240,7 +298,7 @@ export default function ChatInput({
                   }`}
                 >
                   <div className="min-w-0 pr-3">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                       <span className="font-mono font-bold text-teal-600 dark:text-teal-400">
                         {cmd.command}
                       </span>
@@ -269,16 +327,16 @@ export default function ChatInput({
       {/* ChatGPT-style Floating Capsule Composer */}
       <div className="relative rounded-3xl border border-slate-200/90 bg-white p-3 shadow-md transition-all focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-500/15 dark:border-[#30363d] dark:bg-[#212121] dark:focus-within:border-teal-500">
         {/* Top Pills Row (Scope + Deep Think Badge) */}
-        <div className="mb-1 flex items-center justify-between px-1">
-          <div className="flex items-center gap-2">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5 px-1">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
             {onOpenScopeModal && (
               <button
                 type="button"
                 onClick={onOpenScopeModal}
-                className="inline-flex max-w-[200px] sm:max-w-xs items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100 dark:border-[#363636] dark:bg-[#2a2a2a] dark:text-slate-300 dark:hover:bg-[#333]"
+                className="inline-flex max-w-[190px] sm:max-w-xs items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100 dark:border-[#363636] dark:bg-[#2a2a2a] dark:text-slate-300 dark:hover:bg-[#333]"
                 title="Filter document scope"
               >
-                <Filter size={11} className="text-teal-600 dark:text-teal-400 shrink-0" />
+                <Filter size={11} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span className="truncate">Scope: {scopeLabel}</span>
               </button>
             )}
@@ -291,7 +349,7 @@ export default function ChatInput({
             )}
           </div>
 
-          <span className="text-[10px] text-slate-400 dark:text-slate-500">
+          <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0">
             {value.length > 0 && `${value.length}/${maxLength}`}
           </span>
         </div>
@@ -306,7 +364,7 @@ export default function ChatInput({
           disabled={isSending || isBusy}
           rows={1}
           placeholder={placeholder}
-          className="block w-full resize-none bg-transparent px-2 py-1.5 text-xs sm:text-sm leading-relaxed text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-neutral-500"
+          className="block w-full resize-none bg-transparent px-2 py-1.5 text-base sm:text-sm leading-relaxed text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-neutral-500"
         />
 
         {/* Bottom Tools & Action Bar (Matching Photo 2 ChatGPT Layout) */}
@@ -346,40 +404,54 @@ export default function ChatInput({
 
           {/* Right Controls: Dictation Mic + Circular Send Button */}
           <div className="flex items-center gap-2">
-            {/* Voice Dictation Button (From Photo 2) */}
-            <button
-              type="button"
-              onClick={toggleDictation}
-              className={`grid h-8 w-8 place-items-center rounded-full transition ${
-                isListening
-                  ? 'bg-rose-500 text-white animate-pulse'
-                  : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-[#2e2e2e] dark:hover:text-slate-200'
-              }`}
-              title={isListening ? 'Listening... click to stop' : 'Dictate with voice'}
-              aria-label={isListening ? 'Stop dictation' : 'Start voice dictation'}
-            >
-              {isListening ? <MicOff size={15} /> : <Mic size={15} />}
-            </button>
+            {/* Voice Dictation Button */}
+            {dictationEnabled && speechSupported && (
+              <button
+                type="button"
+                onClick={toggleDictation}
+                className={`grid h-8 w-8 place-items-center rounded-full transition ${
+                  isListening
+                    ? 'bg-rose-500 text-white animate-pulse'
+                    : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-[#2e2e2e] dark:hover:text-slate-200'
+                }`}
+                title={isListening ? 'Listening... click to stop' : 'Dictate with voice'}
+                aria-label={isListening ? 'Stop dictation' : 'Start voice dictation'}
+              >
+                {isListening ? <MicOff size={15} /> : <Mic size={15} />}
+              </button>
+            )}
 
-            {/* Circular Send Button with Up Arrow (like ChatGPT) */}
-            <button
-              type="submit"
-              disabled={!value.trim() || !canSend || isSending || isBusy}
-              className={`grid h-8 w-8 place-items-center rounded-full transition-all duration-150 ${
-                isSending || isBusy
-                  ? 'bg-slate-200 text-slate-400 dark:bg-[#333] dark:text-slate-500 cursor-not-allowed'
-                  : value.trim() && canSend
-                  ? 'bg-emerald-600 text-white shadow-md hover:bg-emerald-500 hover:scale-105 active:scale-95 dark:bg-white dark:text-black dark:hover:bg-slate-100'
-                  : 'bg-slate-100 text-slate-300 dark:bg-[#2a2a2a] dark:text-neutral-600 cursor-not-allowed'
-              }`}
-              aria-label="Send query"
-            >
-              {isSending ? (
-                <LoaderCircle size={15} className="animate-spin text-teal-500" />
-              ) : (
-                <ArrowUp size={16} className="stroke-[2.5]" />
-              )}
-            </button>
+            {/* Stop Generating or Circular Send Button */}
+            {isSending && onStop ? (
+              <button
+                type="button"
+                onClick={onStop}
+                className="grid h-8 w-8 place-items-center rounded-full bg-rose-600 text-white shadow-md transition-all duration-150 hover:bg-rose-500 active:scale-95"
+                title="Stop generating"
+                aria-label="Stop generating"
+              >
+                <Square size={12} className="fill-current" aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!value.trim() || !canSend || isSending || isBusy}
+                className={`grid h-8 w-8 place-items-center rounded-full transition-all duration-150 ${
+                  isSending || isBusy
+                    ? 'bg-slate-200 text-slate-400 dark:bg-[#333] dark:text-slate-500 cursor-not-allowed'
+                    : value.trim() && canSend
+                    ? 'bg-emerald-600 text-white shadow-md hover:bg-emerald-500 hover:scale-105 active:scale-95 dark:bg-white dark:text-black dark:hover:bg-slate-100'
+                    : 'bg-slate-100 text-slate-300 dark:bg-[#2a2a2a] dark:text-neutral-600 cursor-not-allowed'
+                }`}
+                aria-label="Send query"
+              >
+                {isSending ? (
+                  <LoaderCircle size={15} className="animate-spin text-teal-500" />
+                ) : (
+                  <ArrowUp size={16} className="stroke-[2.5]" />
+                )}
+              </button>
+            )}
           </div>
         </div>
       </div>

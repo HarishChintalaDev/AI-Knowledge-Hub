@@ -82,7 +82,7 @@
 
 .prose-body table {
   width: 100%;
-  min-width: 580px; /* Comfortably fits standard 4-column tables in 720px desktop view */
+  min-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   text-align: left;
@@ -123,6 +123,7 @@
 }
 
 .prose-body td {
+  min-width: 100px;
   padding: 10px 14px;
   border-bottom: 1px solid #f1f5f9;
   border-right: 1px solid #f1f5f9;
@@ -172,29 +173,86 @@
   background: #1f242c;
 }
 
-/* Specific column widths & nowrap rules for table cells */
-.prose-body th:first-child,
-.prose-body td:first-child {
-  min-width: 140px;
+/* Table Cell Step & Point-by-Point Lists */
+.table-step-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.15rem 0;
 }
 
-/* Dates / Duration column (prevents dates from wrapping across digits) */
-.prose-body th:nth-child(3),
-.prose-body td:nth-child(3) {
-  min-width: 120px;
-  white-space: nowrap;
+.table-step-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  line-height: 1.5;
 }
 
-/* Role / Title column */
-.prose-body th:nth-child(2),
-.prose-body td:nth-child(2) {
-  min-width: 140px;
+.table-step-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.3rem;
+  height: 1.3rem;
+  padding: 0 0.3rem;
+  border-radius: 6px;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  margin-top: 0.1rem;
 }
 
-/* Key Contributions / Details column */
-.prose-body th:nth-child(4),
-.prose-body td:nth-child(4) {
-  min-width: 220px;
+.dark .table-step-badge {
+  background: rgba(6, 78, 59, 0.45);
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.table-step-body {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.table-bullet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.15rem 0;
+}
+
+.table-bullet-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  line-height: 1.5;
+}
+
+.table-bullet-dot {
+  color: #059669;
+  font-weight: bold;
+  font-size: 1rem;
+  flex-shrink: 0;
+  line-height: 1;
+  margin-top: 0.1rem;
+}
+
+.dark .table-bullet-dot {
+  color: #34d399;
+}
+
+/* Flow arrows in tables */
+.flow-arrow {
+  color: #10b981;
+  font-weight: bold;
+  margin: 0 0.15rem;
+}
+
+.dark .flow-arrow {
+  color: #34d399;
 }
 
 /* Inline Citation Badge ([Pg 1], [Pg 2]) */
@@ -278,6 +336,7 @@
 
 /* Code Block with ChatGPT Header & Copy Button */
 .code-block-wrapper {
+  max-width: 100%;
   margin: 1rem 0;
   border-radius: 10px;
   overflow: hidden;

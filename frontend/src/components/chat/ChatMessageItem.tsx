@@ -138,12 +138,12 @@ export default function ChatMessageItem({
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="mb-1.5 flex items-center gap-2">
+        <div className="mb-1.5 flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
             Knowledge Assistant
           </span>
           {message.model && (
-            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+            <span className="max-w-full truncate rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
               {message.model}
             </span>
           )}
@@ -170,12 +170,12 @@ export default function ChatMessageItem({
                     if (firstCit) setHighlightedCitation(firstCit.index)
                   }}
                   title={`Click to view verified excerpts from ${source.name}`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-50/80 px-2.5 py-0.5 text-[11px] font-medium text-emerald-800 shadow-xs transition hover:bg-emerald-100 hover:border-emerald-500/40 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+                  className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-50/80 px-2.5 py-0.5 text-[11px] font-medium text-emerald-800 shadow-sm transition hover:bg-emerald-100 hover:border-emerald-500/40 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
                 >
                   <FileText size={11} className="shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                  <span className="max-w-[260px] truncate font-semibold">{source.name}</span>
-                  <span className="text-emerald-500 dark:text-emerald-400">·</span>
-                  <span className="font-bold text-emerald-700 dark:text-emerald-300">{pageLabel}</span>
+                  <span className="max-w-[150px] sm:max-w-[240px] truncate font-semibold">{source.name}</span>
+                  <span className="shrink-0 text-emerald-500 dark:text-emerald-400">·</span>
+                  <span className="shrink-0 font-bold text-emerald-700 dark:text-emerald-300">{pageLabel}</span>
                 </button>
               )
             })}
@@ -188,7 +188,7 @@ export default function ChatMessageItem({
             Retrieving documents and drafting answer...
           </div>
         ) : (
-          <div className="prose-container rounded-2xl border border-slate-200/70 bg-white/70 p-4 shadow-sm dark:border-slate-800/80 dark:bg-[#161b22]/70">
+          <div className="prose-container max-w-full overflow-x-hidden rounded-2xl border border-slate-200/70 bg-white/70 p-3.5 sm:p-6 lg:p-7 shadow-sm dark:border-slate-800/80 dark:bg-[#161b22]/70">
             <MarkdownMessage
               content={message.content}
               streaming={streaming}
@@ -230,22 +230,22 @@ export default function ChatMessageItem({
                       aria-expanded={isExpanded}
                       aria-controls={sourceContainerId}
                       onClick={() => setExpandedDoc(isExpanded ? null : source.key)}
-                      className="flex h-10 w-full items-center justify-between gap-2 px-3 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                      className="flex min-h-[40px] w-full items-center justify-between gap-2 px-3 py-2 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/50"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
                         <FileText size={14} className="shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                         <span className="truncate text-xs font-medium text-slate-800 dark:text-slate-200">
                           {source.name}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                         {pageLabel && (
-                          <span className="rounded-md border border-emerald-200/80 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-300">
+                          <span className="max-w-[90px] sm:max-w-[160px] truncate rounded-md border border-emerald-200/80 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-300">
                             {pageLabel}
                           </span>
                         )}
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                        <span className="hidden sm:inline text-[10px] text-slate-500 dark:text-slate-400">
                           {source.citations.length} {source.citations.length === 1 ? 'excerpt' : 'excerpts'}
                         </span>
                         <ChevronDown
@@ -273,7 +273,7 @@ export default function ChatMessageItem({
                                 : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-[#161b22]'
                             )}
                           >
-                            <p className="mb-1 flex items-center justify-between text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                            <p className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                               <span className="flex items-center gap-1.5">
                                 <span className="rounded bg-emerald-100 px-1 py-0.5 font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                                   [{citation.index}]
@@ -282,7 +282,7 @@ export default function ChatMessageItem({
                                   {citation.page != null ? `Page ${citation.page}` : citation.section || 'Excerpt'}
                                 </span>
                               </span>
-                              <span className="max-w-[200px] truncate text-[10px] font-normal text-slate-400 dark:text-slate-500">
+                              <span className="max-w-[160px] sm:max-w-[220px] truncate text-[10px] font-normal text-slate-400 dark:text-slate-500">
                                 {citation.document_name}
                               </span>
                             </p>

@@ -67,13 +67,13 @@ export default function Modal({
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) onClose()
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-950/65 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/65 backdrop-blur-md animate-in fade-in duration-200"
     >
       <div
         ref={containerRef}
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          'w-full max-h-[calc(100dvh-2rem)] flex flex-col transform overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl transition-all dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-100 animate-in zoom-in-95 duration-200',
+          'w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col transform overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-2xl transition-all dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-100 animate-in zoom-in-95 duration-200',
           sizeClasses,
           className
         )}
@@ -107,7 +107,7 @@ export default function Modal({
           </div>
         )}
 
-        <div className="mt-4 flex-1 overflow-y-auto min-h-0">{children}</div>
+        <div className="mt-4 flex-1 overflow-y-auto overscroll-contain min-h-0">{children}</div>
       </div>
     </div>,
     document.body

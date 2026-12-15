@@ -24,7 +24,7 @@ export default function ChatEmptyState({
   onUpload,
 }: ChatEmptyStateProps) {
   return (
-    <div className="mx-auto flex min-h-[400px] max-w-2xl flex-col items-center justify-center px-4 py-8 text-center sm:py-12 animate-in fade-in duration-200">
+    <div className="mx-auto flex min-h-full max-w-3xl flex-col items-center justify-center px-3 py-8 text-center sm:px-4 sm:py-12 animate-in fade-in duration-200">
       <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-600 shadow-sm dark:border-emerald-800/40 dark:bg-emerald-950/50 dark:text-emerald-400">
         <Sparkles size={24} aria-hidden="true" />
       </div>
@@ -51,7 +51,7 @@ export default function ChatEmptyState({
           ? `${processingCount} ${
               processingCount === 1 ? 'source is' : 'sources are'
             } generating vector embeddings. You can query contents as soon as indexing finishes.`
-          : 'Add PDF, DOCX, TXT, MD, or CSV files to your workspace to start grounded conversational search.'}
+          : 'Add PDF, Word, Excel, CSV, PowerPoint, or text files to your workspace to start grounded conversational search.'}
       </p>
 
       {readyCount > 0 ? (
@@ -62,7 +62,7 @@ export default function ChatEmptyState({
               key={suggestion}
               disabled={disabled}
               onClick={() => onSuggest(suggestion)}
-              className="group flex min-h-18 items-start justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 text-left text-xs sm:text-sm text-slate-700 shadow-sm transition-all hover:border-emerald-500/50 hover:bg-emerald-50/40 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200 dark:hover:border-emerald-500/50 dark:hover:bg-emerald-950/20"
+              className="group flex min-h-[72px] items-start justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 text-left text-xs sm:text-sm text-slate-700 shadow-sm transition-all hover:border-emerald-500/50 hover:bg-emerald-50/40 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200 dark:hover:border-emerald-500/50 dark:hover:bg-emerald-950/20"
             >
               <span className="leading-snug">{suggestion}</span>
               <ArrowRight

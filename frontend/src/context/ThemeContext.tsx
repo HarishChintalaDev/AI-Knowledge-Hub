@@ -34,6 +34,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       root.setAttribute('data-theme', 'light')
       root.style.colorScheme = 'light'
     }
+    const metaTheme = document.querySelector('meta[name="theme-color"]')
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#0d1117' : '#f8faf9')
+    }
     localStorage.setItem('rag_theme', theme)
   }, [theme])
 

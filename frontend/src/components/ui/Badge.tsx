@@ -4,6 +4,7 @@ import { cn } from '../../lib/utils'
 export interface BadgeProps {
   variant?: 'default' | 'success' | 'warning' | 'error' | 'info' | 'outline' | 'purple'
   size?: 'sm' | 'md'
+  uppercase?: boolean
   icon?: ReactNode
   children: ReactNode
   className?: string
@@ -12,6 +13,7 @@ export interface BadgeProps {
 export function Badge({
   variant = 'default',
   size = 'md',
+  uppercase = true,
   icon,
   children,
   className,
@@ -34,7 +36,8 @@ export function Badge({
   return (
     <span
       className={cn(
-        'inline-flex items-center border tracking-wide uppercase select-none transition-colors',
+        'inline-flex items-center border tracking-wide select-none transition-colors',
+        uppercase && 'uppercase',
         variants,
         sizes,
         className

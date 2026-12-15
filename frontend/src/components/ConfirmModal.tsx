@@ -32,15 +32,20 @@ export default function ConfirmModal({
     if (!isOpen) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isLoading) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
         onCancel()
       }
     }
-    window.addEventListener('keydown', handleKeyDown)
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', handleKeyDown, { capture: true })
     const timer = setTimeout(() => {
       confirmBtnRef.current?.focus()
     }, 50)
     return () => {
-      window.removeEventListener('keydown', handleKeyDown)
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', handleKeyDown, { capture: true })
       clearTimeout(timer)
     }
   }, [isOpen, isLoading, onCancel])
@@ -56,11 +61,11 @@ export default function ConfirmModal({
       onClick={(e) => {
         if (e.target === e.currentTarget && !isLoading) onCancel()
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm animate-in fade-in duration-150"
+      className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-slate-950/55 backdrop-blur-sm animate-in fade-in duration-150"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md transform overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl transition-all dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-100 animate-in zoom-in-95 duration-150"
+        className="w-full max-w-md max-h-[calc(100dvh-1.5rem)] overflow-y-auto transform rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl transition-all dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-100 animate-in zoom-in-95 duration-150"
       >
         <div className="flex items-start gap-4">
           <div
@@ -95,7 +100,7 @@ export default function ConfirmModal({
           </button>
         </div>
 
-        <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+        <div className="mt-6 flex flex-wrap-reverse sm:flex-nowrap items-center justify-end gap-2.5 sm:gap-3 pt-3 border-t border-slate-100 dark:border-slate-800/80">
           <Button
             type="button"
             variant="secondary"

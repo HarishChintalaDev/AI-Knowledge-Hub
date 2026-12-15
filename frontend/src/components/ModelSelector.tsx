@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import {
   AlertCircle, Check, ChevronDown, ChevronRight,
@@ -142,6 +141,7 @@ export default function ModelSelector({ active, catalogState, compact = false, o
   const [selectedCategory, setSelectedCategory] = useState<string>('all')
   const [switching, setSwitching] = useState<string | null>(null)
   const [detailModel, setDetailModel] = useState<NormalizedModel | null>(null)
+  const [disconnectTarget, setDisconnectTarget] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState(false)
   const [refreshError, setRefreshError] = useState('')
 
@@ -165,17 +165,19 @@ export default function ModelSelector({ active, catalogState, compact = false, o
   const [connectError, setConnectError] = useState('')
 
   // Collapsible dropdown accordion per provider group
-  // Keyed by `${selectedCategory}:${groupName}` (or `search:${groupName}`) so all views (All, Fast, Reasoning, Multilingual, etc.) support collapse & expand
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
+  // Collapsed by default; expands when the user clicks (or auto-expands when actively searching)
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({})
 
   const isGroupExpanded = (groupName: string) => {
-    const key = query.trim() ? `search:${groupName}` : `${selectedCategory}:${groupName}`
-    return !collapsedGroups[key]
+    // When actively typing a search query, show all matching results
+    if (query.trim().length > 0) return true
+    const key = `${selectedCategory}:${groupName}`
+    return Boolean(expandedGroups[key])
   }
 
   const toggleGroup = (groupName: string) => {
-    const key = query.trim() ? `search:${groupName}` : `${selectedCategory}:${groupName}`
-    setCollapsedGroups((prev) => ({
+    const key = `${selectedCategory}:${groupName}`
+    setExpandedGroups((prev) => ({
       ...prev,
       [key]: !prev[key],
     }))
@@ -343,12 +345,14 @@ export default function ModelSelector({ active, catalogState, compact = false, o
     }
   }, [open])
 
-  // Global Escape key listener
+  // Global Escape key listener (capture phase so topmost view handles Escape without closing underlying drawers)
   useEffect(() => {
     if (!open) return
     const handleGlobalKeyDown = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (disconnectTarget) return
         e.preventDefault()
+        e.stopImmediatePropagation()
         if (detailModel) {
           setDetailModel(null)
         } else if (showConnect) {
@@ -358,9 +362,9 @@ export default function ModelSelector({ active, catalogState, compact = false, o
         }
       }
     }
-    window.addEventListener('keydown', handleGlobalKeyDown)
-    return () => window.removeEventListener('keydown', handleGlobalKeyDown)
-  }, [open, detailModel, showConnect, closeDropdown])
+    window.addEventListener('keydown', handleGlobalKeyDown, { capture: true })
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown, { capture: true })
+  }, [open, detailModel, showConnect, disconnectTarget, closeDropdown])
 
   // Auto-focus search input when opened
   useEffect(() => {
@@ -453,8 +457,6 @@ export default function ModelSelector({ active, catalogState, compact = false, o
     }
   }
 
-  const [disconnectTarget, setDisconnectTarget] = useState<string | null>(null)
-
   const confirmDisconnect = async () => {
     if (!disconnectTarget) return
     const providerId = disconnectTarget
@@ -468,20 +470,6 @@ export default function ModelSelector({ active, catalogState, compact = false, o
       setConnectError(err instanceof Error ? err.message : 'Unable to disconnect.')
     } finally {
       setConnecting(false)
-    }
-  }
-
-  // Keyboard navigation
-  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      if (detailModel) {
-        setDetailModel(null)
-      } else if (showConnect) {
-        setShowConnect(false)
-      } else {
-        closeDropdown(true)
-      }
     }
   }
 
@@ -590,7 +578,6 @@ export default function ModelSelector({ active, catalogState, compact = false, o
             role="dialog"
             aria-modal="true"
             aria-label="Select AI Model"
-            onKeyDown={handleKeyDown}
           >
             <div
               ref={panelRef}
@@ -804,7 +791,7 @@ export default function ModelSelector({ active, catalogState, compact = false, o
                         {connectModels.slice(0, 4).map((m) => (
                           <span
                             key={m.id}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 shadow-2xs"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 shadow-sm"
                           >
                             <Cpu size={10} className="text-emerald-500 shrink-0" />
                             <span className="truncate max-w-[140px]">{m.displayName}</span>
@@ -1126,10 +1113,10 @@ export default function ModelSelector({ active, catalogState, compact = false, o
 
                                     {/* Main Column: Human Display Name + Provider & Capabilities */}
                                     <div className="model-row-main min-w-0 flex-1 text-left">
-                                      <div className="flex items-center gap-1.5">
-                                        <span className="model-row-name truncate">{model.displayName}</span>
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="model-row-name truncate max-w-full">{model.displayName}</span>
                                         {model.isRecommended && (
-                                          <span className="model-badge is-recommended">Recommended</span>
+                                          <span className="model-badge is-recommended shrink-0">Recommended</span>
                                         )}
                                       </div>
                                       <div className="model-row-sub flex items-center gap-1.5 flex-wrap">
@@ -1212,17 +1199,15 @@ export default function ModelSelector({ active, catalogState, compact = false, o
                             subtitle: `Enter ${prov.name} API key to connect and auto-discover models`,
                           }
                           return (
-                            <div
+                            <button
                               key={prov.id}
-                              className="model-connect-card"
+                              type="button"
+                              className="model-connect-card w-full text-left"
                               onClick={() => startConnect(prov.id)}
-                              role="button"
-                              tabIndex={0}
-                              onKeyDown={(e) => e.key === 'Enter' && startConnect(prov.id)}
                             >
-                              <div className="flex items-start justify-between gap-3">
+                              <div className="flex flex-wrap items-start justify-between gap-2.5 sm:gap-3">
                                 <div className="min-w-0 flex-1">
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                                     <span className="model-connect-card-title">{info.name}</span>
                                     {info.badge && (
                                       <span className="model-connect-card-badge">{info.badge}</span>
@@ -1230,19 +1215,12 @@ export default function ModelSelector({ active, catalogState, compact = false, o
                                   </div>
                                   <p className="model-connect-card-sub">{info.subtitle}</p>
                                 </div>
-                                <button
-                                  type="button"
-                                  className="model-connect-card-action-btn"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    startConnect(prov.id)
-                                  }}
-                                >
-                                  <KeyRound size={11} />
+                                <span className="model-connect-card-action-btn">
+                                  <KeyRound size={11} aria-hidden="true" />
                                   <span>Enter Key</span>
-                                </button>
+                                </span>
                               </div>
-                            </div>
+                            </button>
                           )
                         })}
                       </div>

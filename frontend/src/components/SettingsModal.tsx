@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ArrowRight,
   Check,
@@ -57,14 +58,52 @@ export default function SettingsModal({
   const { theme, toggleTheme } = useTheme()
   const [activeTab, setActiveTab] = useState<SettingsTab>('general')
   const [searchQuery, setSearchQuery] = useState('')
-  const [higherIntelligence, setHigherIntelligence] = useState(true)
-  const [enableDictation, setEnableDictation] = useState(true)
+  const [chatWidthMode, setChatWidthMode] = useState<'compact' | 'wide' | 'full'>(() => {
+    try {
+      const saved = localStorage.getItem('ai_chat_width_mode')
+      if (saved === 'compact' || saved === 'wide' || saved === 'full') return saved
+    } catch {
+      // ignore
+    }
+    return 'wide'
+  })
+  const [enableDictation, setEnableDictation] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('rag_pref_enable_dictation')
+      return saved === null ? true : saved === 'true'
+    } catch {
+      return true
+    }
+  })
   const [promptSearch, setPromptSearch] = useState('')
   const [copiedCommand, setCopiedCommand] = useState<string | null>(null)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [isDeletingAll, setIsDeletingAll] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
+
+  const updateChatWidthPref = (mode: 'compact' | 'wide' | 'full') => {
+    setChatWidthMode(mode)
+    try {
+      localStorage.setItem('ai_chat_width_mode', mode)
+      window.dispatchEvent(new Event('rag:preferences-changed'))
+    } catch {
+      // ignore
+    }
+  }
+
+  const toggleDictationPref = () => {
+    setEnableDictation((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('rag_pref_enable_dictation', String(next))
+        window.dispatchEvent(new Event('rag:preferences-changed'))
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }
 
   const providers = catalogState?.catalog?.providers || []
 
@@ -80,16 +119,44 @@ export default function SettingsModal({
     )
   }, [promptSearch])
 
+  const normalizedSearch = searchQuery.trim().toLowerCase()
+  const visibleTabs = useMemo(() => {
+    const tabMeta: { id: SettingsTab; keywords: string }[] = [
+      { id: 'general', keywords: 'general appearance theme dark light layout width compact wide full dictation speech voice model active' },
+      { id: 'models', keywords: 'models keys providers api openai anthropic gemini groq deepseek kimi openrouter' },
+      { id: 'prompts', keywords: 'prompt commands slash handbook summarize deepdive table code' },
+      { id: 'data', keywords: 'data controls privacy export cache delete all chats storage vector' },
+      { id: 'account', keywords: 'account profile user name email status sign out logout' },
+    ]
+    if (!normalizedSearch) return new Set<SettingsTab>(tabMeta.map((t) => t.id))
+    return new Set<SettingsTab>(
+      tabMeta.filter((t) => t.keywords.includes(normalizedSearch)).map((t) => t.id)
+    )
+  }, [normalizedSearch])
+
+  useEffect(() => {
+    if (!normalizedSearch || visibleTabs.size === 0) return
+    if (!visibleTabs.has(activeTab)) {
+      const first = Array.from(visibleTabs)[0]
+      if (first) setActiveTab(first)
+    }
+  }, [normalizedSearch, visibleTabs, activeTab])
+
   useEffect(() => {
     if (!isOpen) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && !showDeleteConfirm) onClose()
     }
     window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, onClose])
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isOpen, onClose, showDeleteConfirm])
 
-  if (!isOpen) return null
+  if (!isOpen || typeof document === 'undefined') return null
 
   const copyCommand = async (cmd: string) => {
     try {
@@ -205,13 +272,16 @@ export default function SettingsModal({
     }
   }
 
-  return (
+  return createPortal(
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Settings"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/65 backdrop-blur-sm animate-in fade-in duration-150"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6 bg-black/65 backdrop-blur-sm animate-in fade-in duration-150"
     >
       <div
-        className="relative flex flex-col sm:flex-row h-[90vh] sm:h-[620px] max-h-[92vh] w-full max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-[#30363d] dark:bg-[#181818] dark:text-slate-100"
+        className="relative flex flex-col sm:flex-row h-[90dvh] sm:h-[620px] max-h-[92dvh] w-full max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-[#30363d] dark:bg-[#181818] dark:text-slate-100 animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Left Sidebar Navigation */}
@@ -245,80 +315,90 @@ export default function SettingsModal({
 
             {/* Navigation Tabs */}
             <nav className="flex sm:flex-col gap-1 text-xs overflow-x-auto sm:overflow-visible pb-1 sm:pb-0 scrollbar-none" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'general'}
-                onClick={() => setActiveTab('general')}
-                className={`flex shrink-0 whitespace-nowrap items-center gap-2 rounded-lg px-2.5 py-1.5 sm:py-2 text-xs font-medium transition ${
-                  activeTab === 'general'
-                    ? 'bg-slate-200 text-slate-900 dark:bg-[#282828] dark:text-white font-semibold'
-                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-[#1e1e1e]'
-                }`}
-              >
-                <Settings size={14} />
-                <span>General</span>
-              </button>
+              {visibleTabs.has('general') && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'general'}
+                  onClick={() => setActiveTab('general')}
+                  className={`flex shrink-0 whitespace-nowrap items-center gap-2 rounded-lg px-2.5 py-1.5 sm:py-2 text-xs font-medium transition ${
+                    activeTab === 'general'
+                      ? 'bg-slate-200 text-slate-900 dark:bg-[#282828] dark:text-white font-semibold'
+                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-[#1e1e1e]'
+                  }`}
+                >
+                  <Settings size={14} />
+                  <span>General</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'models'}
-                onClick={() => setActiveTab('models')}
-                className={`flex shrink-0 whitespace-nowrap items-center gap-2 rounded-lg px-2.5 py-1.5 sm:py-2 text-xs font-medium transition ${
-                  activeTab === 'models'
-                    ? 'bg-slate-200 text-slate-900 dark:bg-[#282828] dark:text-white font-semibold'
-                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-[#1e1e1e]'
-                }`}
-              >
-                <Cpu size={14} />
-                <span>Models & Keys</span>
-              </button>
+              {visibleTabs.has('models') && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'models'}
+                  onClick={() => setActiveTab('models')}
+                  className={`flex shrink-0 whitespace-nowrap items-center gap-2 rounded-lg px-2.5 py-1.5 sm:py-2 text-xs font-medium transition ${
+                    activeTab === 'models'
+                      ? 'bg-slate-200 text-slate-900 dark:bg-[#282828] dark:text-white font-semibold'
+                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-[#1e1e1e]'
+                  }`}
+                >
+                  <Cpu size={14} />
+                  <span>Models & Keys</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'prompts'}
-                onClick={() => setActiveTab('prompts')}
-                className={`flex shrink-0 whitespace-nowrap items-center gap-2 rounded-lg px-2.5 py-1.5 sm:py-2 text-xs font-medium transition ${
-                  activeTab === 'prompts'
-                    ? 'bg-slate-200 text-slate-900 dark:bg-[#282828] dark:text-white font-semibold'
-                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-[#1e1e1e]'
-                }`}
-              >
-                <Wand2 size={14} />
-                <span>Prompt Commands</span>
-              </button>
+              {visibleTabs.has('prompts') && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'prompts'}
+                  onClick={() => setActiveTab('prompts')}
+                  className={`flex shrink-0 whitespace-nowrap items-center gap-2 rounded-lg px-2.5 py-1.5 sm:py-2 text-xs font-medium transition ${
+                    activeTab === 'prompts'
+                      ? 'bg-slate-200 text-slate-900 dark:bg-[#282828] dark:text-white font-semibold'
+                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-[#1e1e1e]'
+                  }`}
+                >
+                  <Wand2 size={14} />
+                  <span>Prompt Commands</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'data'}
-                onClick={() => setActiveTab('data')}
-                className={`flex shrink-0 whitespace-nowrap items-center gap-2 rounded-lg px-2.5 py-1.5 sm:py-2 text-xs font-medium transition ${
-                  activeTab === 'data'
-                    ? 'bg-slate-200 text-slate-900 dark:bg-[#282828] dark:text-white font-semibold'
-                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-[#1e1e1e]'
-                }`}
-              >
-                <Database size={14} />
-                <span>Data Controls</span>
-              </button>
+              {visibleTabs.has('data') && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'data'}
+                  onClick={() => setActiveTab('data')}
+                  className={`flex shrink-0 whitespace-nowrap items-center gap-2 rounded-lg px-2.5 py-1.5 sm:py-2 text-xs font-medium transition ${
+                    activeTab === 'data'
+                      ? 'bg-slate-200 text-slate-900 dark:bg-[#282828] dark:text-white font-semibold'
+                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-[#1e1e1e]'
+                  }`}
+                >
+                  <Database size={14} />
+                  <span>Data Controls</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'account'}
-                onClick={() => setActiveTab('account')}
-                className={`flex shrink-0 whitespace-nowrap items-center gap-2 rounded-lg px-2.5 py-1.5 sm:py-2 text-xs font-medium transition ${
-                  activeTab === 'account'
-                    ? 'bg-slate-200 text-slate-900 dark:bg-[#282828] dark:text-white font-semibold'
-                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-[#1e1e1e]'
-                }`}
-              >
-                <User size={14} />
-                <span>Account</span>
-              </button>
+              {visibleTabs.has('account') && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'account'}
+                  onClick={() => setActiveTab('account')}
+                  className={`flex shrink-0 whitespace-nowrap items-center gap-2 rounded-lg px-2.5 py-1.5 sm:py-2 text-xs font-medium transition ${
+                    activeTab === 'account'
+                      ? 'bg-slate-200 text-slate-900 dark:bg-[#282828] dark:text-white font-semibold'
+                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-[#1e1e1e]'
+                  }`}
+                >
+                  <User size={14} />
+                  <span>Account</span>
+                </button>
+              )}
             </nav>
           </div>
 
@@ -330,58 +410,74 @@ export default function SettingsModal({
         </aside>
 
         {/* Right Tab Content Area */}
-        <main className="flex-1 overflow-y-auto min-h-0 p-4 sm:p-6 space-y-6">
-          {/* TAB 1: GENERAL (Matches Photo 2) */}
+        <main className="flex-1 overflow-y-auto overscroll-contain min-h-0 p-4 sm:p-6 space-y-6">
+          {visibleTabs.size === 0 ? (
+            <div className="flex h-full min-h-[240px] flex-col items-center justify-center text-center">
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                No settings match "{searchQuery}"
+              </p>
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="mt-2 text-xs font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+              >
+                Clear search
+              </button>
+            </div>
+          ) : (
+            <>
+          {/* TAB 1: GENERAL */}
           {activeTab === 'general' && (
             <div className="space-y-6 animate-in fade-in duration-150">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">General</h3>
 
               {/* Appearance */}
-              <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-[#262626]">
-                <div>
+              <div className="flex flex-wrap items-center justify-between gap-3 py-2 border-b border-slate-100 dark:border-[#262626]">
+                <div className="min-w-0 flex-1">
                   <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">Appearance</div>
-                  <div className="text-[11px] text-slate-500">Choose between light, dark, or system color themes.</div>
+                  <div className="text-[11px] text-slate-500">Choose between light or dark color themes.</div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={toggleTheme}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-[#333] dark:text-slate-200 dark:hover:bg-[#252525]"
                   >
-                    {theme === 'dark' ? <Moon size={13} className="text-teal-400" /> : <Sun size={13} className="text-amber-500" />}
+                    {theme === 'dark' ? <Moon size={13} className="text-emerald-400" /> : <Sun size={13} className="text-amber-500" />}
                     <span>{theme === 'dark' ? 'Dark Mode' : 'Light Mode'}</span>
                   </button>
                 </div>
               </div>
 
-              {/* Higher Intelligence */}
-              <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-[#262626]">
-                <div className="pr-4">
-                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">Higher intelligence</div>
+              {/* Chat Layout Width */}
+              <div className="flex flex-wrap items-center justify-between gap-3 py-2 border-b border-slate-100 dark:border-[#262626]">
+                <div className="min-w-0 flex-1 pr-2">
+                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">Chat Layout Width</div>
                   <div className="text-[11px] text-slate-500">
-                    Automatically prioritize reasoning and flagship models (GPT-4o, Claude 3.7, DeepSeek R1) for complex queries.
+                    Choose the default reading width for conversations on desktop screens.
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setHigherIntelligence(!higherIntelligence)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                    higherIntelligence ? 'bg-teal-600' : 'bg-slate-300 dark:bg-slate-700'
-                  }`}
-                  role="switch"
-                  aria-checked={higherIntelligence}
-                >
-                  <span
-                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ease-in-out ${
-                      higherIntelligence ? 'translate-x-5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-[#333] dark:bg-[#1a1a1a] shrink-0">
+                  {(['compact', 'wide', 'full'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => updateChatWidthPref(mode)}
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-medium capitalize transition ${
+                        chatWidthMode === mode
+                          ? 'bg-white text-emerald-700 shadow-sm dark:bg-[#2a2a2a] dark:text-emerald-400 font-semibold'
+                          : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {mode === 'compact' ? 'Standard' : mode}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              {/* Enable Dictation (from Photo 2) */}
-              <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-[#262626]">
-                <div className="pr-4">
+              {/* Enable Dictation */}
+              <div className="flex items-center justify-between gap-3 py-2 border-b border-slate-100 dark:border-[#262626]">
+                <div className="min-w-0 flex-1 pr-2">
                   <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">Enable Dictation</div>
                   <div className="text-[11px] text-slate-500">
                     Use microphone speech-to-text dictation directly inside the chat composer.
@@ -389,12 +485,13 @@ export default function SettingsModal({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setEnableDictation(!enableDictation)}
+                  onClick={toggleDictationPref}
                   className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                    enableDictation ? 'bg-teal-600' : 'bg-slate-300 dark:bg-slate-700'
+                    enableDictation ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-700'
                   }`}
                   role="switch"
                   aria-checked={enableDictation}
+                  aria-label="Toggle voice dictation"
                 >
                   <span
                     className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ease-in-out ${
@@ -409,7 +506,7 @@ export default function SettingsModal({
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Current Active Model
                 </div>
-                <div className="mt-1 text-xs font-bold text-slate-900 dark:text-white">
+                <div className="mt-1 break-words text-xs font-bold text-slate-900 dark:text-white">
                   {provider?.configured
                     ? `${provider.model} (${provider.provider})`
                     : 'No provider connected (enter API key)'}
@@ -421,8 +518,8 @@ export default function SettingsModal({
           {/* TAB 2: MODELS & PROVIDERS */}
           {activeTab === 'models' && (
             <div className="space-y-4 animate-in fade-in duration-150">
-              <div className="flex items-center justify-between">
-                <div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">AI Provider Keys</h3>
                   <p className="text-[11px] text-slate-500">Manage credentials for individual AI labs.</p>
                 </div>
@@ -433,7 +530,7 @@ export default function SettingsModal({
                       onClose()
                       onOpenModelsHub()
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-500 transition"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 transition"
                   >
                     <span>Open Full Hub</span>
                     <ArrowRight size={13} />
@@ -468,7 +565,7 @@ export default function SettingsModal({
             </div>
           )}
 
-          {/* TAB 3: PROMPT COMMANDS HANDBOOK (From User PDF!) */}
+          {/* TAB 3: PROMPT COMMANDS HANDBOOK */}
           {activeTab === 'prompts' && (
             <div className="space-y-4 animate-in fade-in duration-150">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -490,15 +587,15 @@ export default function SettingsModal({
                 </div>
               </div>
 
-              <div className="max-h-[380px] overflow-y-auto space-y-2 pr-1">
+              <div className="space-y-2">
                 {filteredCommands.map((c) => (
                   <div
                     key={c.command}
-                    className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 rounded-xl border border-slate-200 bg-white p-3 transition hover:border-teal-500 dark:border-[#2b2b2b] dark:bg-[#1c1c1c] dark:hover:border-teal-500/60"
+                    className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 rounded-xl border border-slate-200 bg-white p-3 transition hover:border-emerald-500 dark:border-[#2b2b2b] dark:bg-[#1c1c1c] dark:hover:border-emerald-500/60"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-teal-600 dark:text-teal-400">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <span className="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">
                           {c.command}
                         </span>
                         <span className="text-xs font-semibold text-slate-900 dark:text-white">
@@ -517,7 +614,7 @@ export default function SettingsModal({
                       <button
                         type="button"
                         onClick={() => copyCommand(c.template)}
-                        className="rounded border border-slate-200 px-2 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-100 dark:border-[#333] dark:text-slate-300 dark:hover:bg-[#252525]"
+                        className="rounded border border-slate-200 px-2.5 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-100 dark:border-[#333] dark:text-slate-300 dark:hover:bg-[#252525]"
                       >
                         {copiedCommand === c.template ? 'Copied' : 'Copy'}
                       </button>
@@ -528,7 +625,7 @@ export default function SettingsModal({
                             onSelectPromptCommand(c.template)
                             onClose()
                           }}
-                          className="rounded bg-teal-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-teal-500"
+                          className="rounded bg-emerald-600 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-emerald-500"
                         >
                           Use in Chat
                         </button>
@@ -659,17 +756,17 @@ export default function SettingsModal({
             <div className="space-y-4 animate-in fade-in duration-150">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Account Details</h3>
 
-              <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-[#2b2b2b] dark:bg-[#1c1c1c] space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500">User Name</span>
-                  <span className="text-xs font-semibold text-slate-900 dark:text-white">{user.name}</span>
+              <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-[#2b2b2b] dark:bg-[#1c1c1c] space-y-3">
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-xs text-slate-500 shrink-0">User Name</span>
+                  <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">{user.name}</span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500">Email Address</span>
-                  <span className="text-xs font-semibold text-slate-900 dark:text-white">{user.email}</span>
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-xs text-slate-500 shrink-0">Email Address</span>
+                  <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">{user.email}</span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500">Status</span>
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-xs text-slate-500 shrink-0">Status</span>
                   <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase">
                     {user.is_active ? 'Active' : 'Inactive'}
                   </span>
@@ -686,6 +783,8 @@ export default function SettingsModal({
                 </button>
               </div>
             </div>
+          )}
+            </>
           )}
         </main>
       </div>
@@ -707,6 +806,7 @@ export default function SettingsModal({
           if (!isDeletingAll) setShowDeleteConfirm(false)
         }}
       />
-    </div>
+    </div>,
+    document.body
   )
 }

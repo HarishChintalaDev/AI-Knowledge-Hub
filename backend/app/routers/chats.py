@@ -27,7 +27,7 @@ except (ImportError, ValueError):
     from app.auth import get_current_user, require_membership
     from app.database import SessionLocal, get_db
     from app.models import Conversation, Document, Message, User
-    from app.schemas import ChatRequest, ConversationCreate, ConversationDetail, ConversationOut
+    from app.schemas import ChatRequest, ConversationCreate, ConversationDetail, ConversationOut, ConversationUpdate
     from app.services.llm import normalize_citations, stream_answer
     from app.services.model_providers import ModelRuntime, resolve_runtime
     from app.services.retrieval import retrieve
@@ -110,19 +110,25 @@ async def update_conversation_scope(
     db: AsyncSession = Depends(get_db),
 ) -> Conversation:
     conversation = await _owned_conversation(db, conversation_id, user.id)
-    if payload.document_ids:
-        count = len(
-            (
-                await db.scalars(
-                    select(Document.id).where(
-                        Document.workspace_id == conversation.workspace_id, Document.id.in_(payload.document_ids)
+    if payload.document_ids is not None:
+        if payload.document_ids:
+            count = len(
+                (
+                    await db.scalars(
+                        select(Document.id).where(
+                            Document.workspace_id == conversation.workspace_id, Document.id.in_(payload.document_ids)
+                        )
                     )
-                )
-            ).all()
-        )
-        if count != len(set(payload.document_ids)):
-            raise HTTPException(status_code=400, detail="One or more selected documents are unavailable")
-    conversation.document_ids = list(dict.fromkeys(payload.document_ids or []))
+                ).all()
+            )
+            if count != len(set(payload.document_ids)):
+                raise HTTPException(status_code=400, detail="One or more selected documents are unavailable")
+        conversation.document_ids = list(dict.fromkeys(payload.document_ids))
+    if payload.title is not None:
+        clean_title = re.sub(r"\s+", " ", payload.title).strip()[:180]
+        if not clean_title:
+            raise HTTPException(status_code=400, detail="Conversation title cannot be empty")
+        conversation.title = clean_title
     await db.commit()
     await db.refresh(conversation)
     return conversation

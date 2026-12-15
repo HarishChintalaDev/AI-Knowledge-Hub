@@ -46,7 +46,7 @@ const PROVIDER_METAS: ProviderMeta[] = [
   },
   {
     id: 'anthropic',
-    name: 'Anthropic Claude',
+    name: 'Anthropic',
     tagline: 'Claude 3.7 Sonnet & 3.5 series',
     description: 'Premier coding, reasoning, and visual analysis models from Anthropic with up to 200k token context.',
     docsUrl: 'https://console.anthropic.com/settings/keys',
@@ -265,29 +265,29 @@ export default function ProvidersPage({ provider, catalogState, onSelectModel }:
   }
 
   return (
-    <section className="min-h-[calc(100vh-2.5rem)] rounded-2xl border border-slate-200 bg-white p-5 shadow-panel dark:border-neutral-800 dark:bg-[#161b22] sm:p-7">
+    <section className="min-h-full rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-slate-800/80 dark:bg-[#161b22] sm:p-7">
       {/* Page Header */}
-      <header className="flex flex-col gap-4 border-b border-slate-200 pb-6 dark:border-neutral-800 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+      <header className="flex flex-col gap-4 border-b border-slate-200 pb-6 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="grid h-7 w-7 place-items-center rounded-lg bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
               <Cpu size={16} />
             </span>
-            <span className="text-xs font-semibold uppercase tracking-wider text-teal-600 dark:text-teal-400">
+            <span className="eyebrow">
               Model Hub Settings
             </span>
           </div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
             Supported LLM Providers
           </h1>
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-neutral-400">
+          <p className="mt-1.5 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             Configure API keys for your preferred AI providers. Once connected, all available models automatically populate your model selector.
           </p>
         </div>
 
         <button
           type="button"
-          className="secondary-btn self-start sm:self-auto"
+          className="secondary-btn self-start shrink-0 sm:self-auto"
           onClick={() => void reload(true).catch(() => undefined)}
           disabled={loading}
         >
@@ -297,29 +297,31 @@ export default function ProvidersPage({ provider, catalogState, onSelectModel }:
       </header>
 
       {/* Active Model Summary Banner */}
-      <div className="mt-6 flex flex-col gap-3 rounded-xl border border-teal-200 bg-teal-50/60 p-4 dark:border-teal-900/50 dark:bg-teal-950/30 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <span className="grid h-9 w-9 place-items-center rounded-lg bg-teal-600 text-white shadow-sm">
+      <div className="mt-6 flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/30 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-600 text-white shadow-sm">
             <Sparkles size={18} />
           </span>
-          <div>
-            <div className="text-[11px] font-medium uppercase tracking-wider text-teal-800 dark:text-teal-400">
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] font-medium uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
               Currently Active LLM
             </div>
-            <div className="text-sm font-semibold text-slate-900 dark:text-white">
-              {provider?.configured
-                ? parseModelDisplayName(provider.model)
-                : 'No Provider Connected'}
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm font-semibold text-slate-900 dark:text-white">
+              <span>
+                {provider?.configured
+                  ? parseModelDisplayName(provider.model)
+                  : 'No Provider Connected'}
+              </span>
               {provider?.configured && (
-                <span className="ml-2 font-mono text-xs font-normal text-slate-500 dark:text-neutral-400">
+                <span className="break-all font-mono text-xs font-normal text-slate-500 dark:text-slate-400">
                   ({provider.provider} · {provider.model})
                 </span>
               )}
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2 self-start text-xs font-medium text-teal-700 dark:text-teal-400 sm:self-auto">
-          <span className={`inline-block h-2 w-2 rounded-full ${provider?.configured ? 'bg-teal-500 animate-pulse' : 'bg-amber-500'}`} />
+        <div className="flex items-center gap-2 self-start shrink-0 text-xs font-medium text-emerald-700 dark:text-emerald-400 sm:self-auto">
+          <span className={`inline-block h-2 w-2 rounded-full ${provider?.configured ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
           <span>{provider?.configured ? 'Ready for chat & knowledge queries' : 'Enter an API key below to enable AI'}</span>
         </div>
       </div>
@@ -337,21 +339,21 @@ export default function ProvidersPage({ provider, catalogState, onSelectModel }:
           return (
             <div
               key={meta.id}
-              className={`flex flex-col justify-between rounded-xl border p-5 transition ${
+              className={`flex flex-col justify-between rounded-xl border p-4 sm:p-5 transition ${
                 isConfigured
                   ? 'border-slate-200 bg-white dark:border-[#30363d] dark:bg-[#161b22]'
-                  : 'border-dashed border-slate-300 bg-slate-50/50 dark:border-neutral-800 dark:bg-[#12161f]'
+                  : 'border-dashed border-slate-300 bg-slate-50/50 dark:border-slate-800 dark:bg-[#12161f]'
               }`}
             >
               <div>
                 {/* Provider Card Top Header */}
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-slate-100 text-slate-700 dark:bg-[#21262d] dark:text-neutral-200">
+                <div className="flex flex-wrap items-start justify-between gap-2.5">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700 dark:bg-[#21262d] dark:text-slate-200">
                       <meta.icon size={20} />
                     </span>
-                    <div>
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-sm font-bold text-slate-900 dark:text-white">{meta.name}</h2>
                         {isConfigured ? (
                           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
@@ -359,13 +361,10 @@ export default function ProvidersPage({ provider, catalogState, onSelectModel }:
                             <span>Connected</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-[#21262d] dark:text-neutral-400">
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-[#21262d] dark:text-slate-400">
                             <span>Not configured</span>
                           </span>
                         )}
-                      </div>
-                      <div className="text-xs font-medium text-slate-500 dark:text-neutral-400">
-                        {meta.tagline}
                       </div>
                     </div>
                   </div>
@@ -375,14 +374,14 @@ export default function ProvidersPage({ provider, catalogState, onSelectModel }:
                       href={meta.docsUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-600 hover:underline dark:text-teal-400 shrink-0"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 hover:underline dark:text-emerald-400 shrink-0"
                     >
                       <span>{meta.docsLabel}</span>
                     </a>
                   )}
                 </div>
 
-                <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-neutral-300">
+                <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                   {meta.description}
                 </p>
 
@@ -438,8 +437,9 @@ export default function ProvidersPage({ provider, catalogState, onSelectModel }:
                       />
                       <button
                         type="button"
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
                         onClick={() => togglePassword(meta.id)}
+                        aria-label={showPass[meta.id] ? `Hide ${meta.name} API key` : `Show ${meta.name} API key`}
                       >
                         {showPass[meta.id] ? <EyeOff size={13} /> : <Eye size={13} />}
                       </button>
@@ -505,7 +505,7 @@ export default function ProvidersPage({ provider, catalogState, onSelectModel }:
               </div>
 
               {/* Bottom Action Buttons */}
-              <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3 dark:border-neutral-800">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
                 {isConfigured ? (
                   <button
                     type="button"

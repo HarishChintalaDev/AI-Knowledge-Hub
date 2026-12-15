@@ -17,6 +17,60 @@ marked.setOptions({
   breaks: true,
 })
 
+function formatTableCellContent(content: string): string {
+  const text = content.trim()
+  if (!text) return content
+
+  // 1. Detect sequential numbered steps (e.g. "1. Step A. 2. Step B. 3. Step C")
+  if (/(?:^|>|\s)1\.\s+/i.test(text)) {
+    const stepRegex = /(?:^|>|(?:\.|\?|!|;)\s+|\s{2,})(\d+)\.\s+/g
+    const matches: { num: number; index: number; length: number }[] = []
+    let m: RegExpExecArray | null
+    while ((m = stepRegex.exec(text)) !== null) {
+      const num = parseInt(m[1], 10)
+      const length = `${m[1]}. `.length
+      const index = m.index + (m[0].length - length)
+      matches.push({ num, index, length })
+    }
+
+    const validSteps: { num: number; index: number; length: number }[] = []
+    let expected = 1
+    for (const match of matches) {
+      if (match.num === expected) {
+        validSteps.push(match)
+        expected++
+      }
+    }
+
+    if (validSteps.length >= 2) {
+      const items: { num: number; body: string }[] = []
+      for (let i = 0; i < validSteps.length; i++) {
+        const curr = validSteps[i]
+        const next = validSteps[i + 1]
+        const start = curr.index + curr.length
+        const end = next ? next.index : text.length
+        const bodyText = text.slice(start, end).trim()
+        if (bodyText) {
+          items.push({ num: curr.num, body: bodyText })
+        }
+      }
+
+      if (items.length >= 2) {
+        const itemsHtml = items
+          .map(
+            (s) =>
+              `<div class="table-step-line"><span class="table-step-badge">${s.num}</span><span class="table-step-body">${s.body}</span></div>`
+          )
+          .join('')
+        return `<div class="table-step-list">${itemsHtml}</div>`
+      }
+    }
+  }
+
+  // 2. Format workflow arrows like (search -> select flight -> Trip Summary)
+  return text.replace(/\s*(?:->|-->|→)\s*/g, ' <span class="flow-arrow">→</span> ')
+}
+
 function MarkdownMessageComponent({
   content,
   streaming = false,
@@ -82,7 +136,13 @@ function MarkdownMessageComponent({
       }
     )
 
-    // 5. Wrap raw <table> in a responsive scroll container
+    // 5. Enhance table cells: format numbered steps into clean point-by-point lines
+    rawHtml = rawHtml.replace(/<td>([\s\S]*?)<\/td>/g, (_match, cellInner) => {
+      const formatted = formatTableCellContent(cellInner)
+      return `<td>${formatted}</td>`
+    })
+
+    // 6. Wrap raw <table> in a responsive scroll container
     rawHtml = rawHtml.replace(
       /<table>/g,
       '<div class="prose-table-wrapper"><table>'
@@ -91,9 +151,9 @@ function MarkdownMessageComponent({
       '</table></div>'
     )
 
-    // 6. Sanitize HTML
+    // 7. Sanitize HTML
     return DOMPurify.sanitize(rawHtml, {
-      ADD_TAGS: ['button', 'span', 'div', 'svg', 'path', 'rect'],
+      ADD_TAGS: ['button', 'span', 'div', 'svg', 'path', 'rect', 'br', 'ul', 'ol', 'li'],
       ADD_ATTR: [
         'data-citation', 'data-code', 'type', 'class', 'title', 'target',
         'viewBox', 'width', 'height', 'fill', 'stroke', 'stroke-width',
